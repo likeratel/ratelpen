@@ -65,6 +65,20 @@ describe("bridge schemas", () => {
         shortcuts: { ...DEFAULT_SETTINGS.shortcuts, clearAll: 1 },
       },
     ],
+    [
+      "three keys for one draw action",
+      {
+        ...DEFAULT_SETTINGS,
+        drawKeys: { ...DEFAULT_SETTINGS.drawKeys, pen: ["P", "Q", "W"] },
+      },
+    ],
+    [
+      "a missing draw action",
+      {
+        ...DEFAULT_SETTINGS,
+        drawKeys: { ...DEFAULT_SETTINGS.drawKeys, pen: undefined },
+      },
+    ],
   ])("rejects settings with %s", (_, payload) => {
     expect(settingsSchema.safeParse(payload).success).toBe(false);
   });

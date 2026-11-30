@@ -51,6 +51,17 @@ export function DrawingSurface(props: DrawingSurfaceProps) {
   const inkRef = useRef<HTMLCanvasElement>(null);
   const liveRef = useRef<HTMLCanvasElement>(null);
   const [gestureHidden, setHidden] = useState<ReadonlySet<string>>(NO_IDS);
+  // A gesture is in flight. With Space held that is a move or a rubber band,
+  // shown with a closed hand; `:active` does not apply under pointer capture.
+  const [pressed, setPressed] = useState(false);
+  const { onDrawingChange } = props;
+  const onGestureChange = useCallback(
+    (drawing: boolean) => {
+      setPressed(drawing);
+      onDrawingChange(drawing);
+    },
+    [onDrawingChange],
+  );
   const { editingId } = props;
   const hidden = useMemo(
     () =>
@@ -104,7 +115,7 @@ export function DrawingSurface(props: DrawingSurfaceProps) {
     onHide: setHidden,
     onTextRequest: props.onTextRequest,
     onTextEdit: props.onTextEdit,
-    onDrawingChange: props.onDrawingChange,
+    onDrawingChange: onGestureChange,
     paintLive,
   });
 
@@ -114,7 +125,13 @@ export function DrawingSurface(props: DrawingSurfaceProps) {
       <canvas
         ref={liveRef}
         className={`ink-layer input-layer tool-${props.tool}${
-          props.selecting || props.pointing ? " is-selecting" : ""
+          props.pointing
+            ? " is-pointing"
+            : props.selecting
+              ? pressed
+                ? " is-selecting is-grabbing"
+                : " is-selecting"
+              : ""
         }`}
         data-testid="input-canvas"
       />

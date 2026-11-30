@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import type { DrawKeys, Platform } from "../bridge";
 import type { UiAction } from "./actions";
 import { actionForKey } from "./shortcuts";
 
@@ -19,6 +20,8 @@ export function isEditableTarget(target: EventTarget | null): boolean {
 /** Draw-mode keyboard shortcuts from CONTRACT.md, active only while `enabled`. */
 export function useOverlayKeyboard(
   enabled: boolean,
+  drawKeys: DrawKeys,
+  platform: Platform,
   onAction: (action: UiAction) => void,
 ): void {
   const latest = useRef(onAction);
@@ -31,12 +34,12 @@ export function useOverlayKeyboard(
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || isEditableTarget(event.target)) return;
       if (event.isComposing || event.keyCode === IME_PROCESS_KEY_CODE) return;
-      const action = actionForKey(event);
+      const action = actionForKey(event, drawKeys, platform);
       if (!action) return;
       event.preventDefault();
       latest.current(action);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [enabled]);
+  }, [enabled, drawKeys, platform]);
 }

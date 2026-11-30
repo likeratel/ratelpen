@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   acceleratorFromEvent,
+  formatAccelerator,
+  keyComboFromEvent,
   keyNameForCode,
   type AcceleratorInput,
 } from "./accelerator";
@@ -100,5 +102,66 @@ describe("accelerator strings", () => {
     expect(keyNameForCode("Slash")).toBe("Slash");
     expect(keyNameForCode("F12")).toBe("F12");
     expect(keyNameForCode("F25")).toBeNull();
+  });
+});
+
+describe("draw-key combos", () => {
+  it("records bare keys and Shift combos without asking for a modifier", () => {
+    expect(keyComboFromEvent(press("KeyP"), "macos")).toEqual({
+      kind: "ok",
+      accelerator: "P",
+    });
+    expect(
+      keyComboFromEvent(press("BracketLeft", { shiftKey: true }, "{"), "macos"),
+    ).toEqual({ kind: "ok", accelerator: "Shift+BracketLeft" });
+  });
+
+  it("uses the physical key under an IME", () => {
+    expect(keyComboFromEvent(press("KeyP", {}, "ㅔ"), "macos")).toEqual({
+      kind: "ok",
+      accelerator: "P",
+    });
+  });
+
+  it("orders modifiers like global shortcuts", () => {
+    expect(
+      keyComboFromEvent(
+        press("KeyK", { metaKey: true, altKey: true, shiftKey: true }),
+        "macos",
+      ),
+    ).toEqual({ kind: "ok", accelerator: "CmdOrCtrl+Alt+Shift+K" });
+  });
+
+  it("waits on modifiers and rejects unknown keys", () => {
+    expect(
+      keyComboFromEvent(
+        press("ShiftLeft", { shiftKey: true }, "Shift"),
+        "macos",
+      ).kind,
+    ).toBe("pending");
+    expect(keyComboFromEvent(press("IntlYen"), "macos").kind).toBe(
+      "unsupported",
+    );
+  });
+});
+
+describe("readable accelerators", () => {
+  it("uses symbols on macOS in the usual order", () => {
+    expect(formatAccelerator("BracketLeft", "macos")).toBe("[");
+    expect(formatAccelerator("Backspace", "macos")).toBe("⌫");
+    expect(formatAccelerator("CmdOrCtrl+Shift+K", "macos")).toBe("⇧⌘K");
+    expect(formatAccelerator("Alt+P", "macos")).toBe("⌥P");
+  });
+
+  it("spells modifiers out elsewhere", () => {
+    expect(formatAccelerator("CmdOrCtrl+Shift+K", "windows")).toBe(
+      "Ctrl+Shift+K",
+    );
+    expect(formatAccelerator("Alt+BracketRight", "linux")).toBe("Alt+]");
+    expect(formatAccelerator("Backspace", "windows")).toBe("Backspace");
+  });
+
+  it("shows nothing for an empty binding", () => {
+    expect(formatAccelerator("", "macos")).toBe("");
   });
 });

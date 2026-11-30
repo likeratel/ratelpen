@@ -165,6 +165,67 @@
   cursor: default;
 }
 
+.draw-keys {
+  margin: 10px 0;
+}
+
+.draw-key-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: start;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.draw-key-name {
+  min-height: 30px;
+  line-height: 30px;
+}
+
+.shortcut-field.compact {
+  display: block;
+  margin: 0;
+}
+
+.shortcut-field.compact .shortcut-input input {
+  width: 96px;
+}
+
+.shortcut-field.compact .field-error {
+  max-width: 132px;
+}
+
+.subheading {
+  margin: 16px 0 4px;
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.secondary-button {
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg);
+  color: var(--fg);
+  cursor: pointer;
+}
+
+@media (max-width: 480px) {
+  .draw-key-row {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .draw-key-name {
+    grid-column: 1 / -1;
+  }
+
+  .shortcut-field.compact .shortcut-input input {
+    width: 100%;
+  }
+}
+
 .key-table {
   width: 100%;
   border-collapse: collapse;

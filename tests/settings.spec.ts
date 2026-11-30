@@ -62,3 +62,62 @@ test("shows the core's error when a shortcut is unavailable", async ({
     "already used by another app",
   );
 });
+
+test("rebinds a drawing key and saves it", async ({ page }) => {
+  const first = page.getByLabel("Pen, key 1", { exact: true });
+  await expect(first).toHaveValue("P");
+
+  await first.click();
+  await page.keyboard.press("KeyQ");
+  await expect(first).toHaveValue("Q");
+
+  const second = page.getByLabel("Pen, key 2", { exact: true });
+  await second.click();
+  await page.keyboard.press("Alt+KeyP");
+  await expect(second).not.toHaveValue("");
+
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Settings saved.")).toBeVisible();
+  const saved = await page.evaluate(
+    () => window.__ratelpenFake?.snapshot().settings.drawKeys.pen,
+  );
+  expect(saved).toEqual(["Q", "Alt+P"]);
+});
+
+test("refuses a reserved drawing key", async ({ page }) => {
+  const field = page.getByLabel("Eraser, key 1", { exact: true });
+  await field.click();
+  await page.keyboard.press("Digit3");
+  await expect(field).toHaveValue("E");
+  await expect(page.getByRole("alert")).toContainText("That key is fixed");
+});
+
+test("blocks saving a drawing key used twice, until reset", async ({
+  page,
+}) => {
+  const field = page.getByLabel("Line, key 1", { exact: true });
+  await field.click();
+  await page.keyboard.press("KeyH");
+  await expect(
+    page.getByText("Each drawing key can be used only once."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(
+    page.getByText("Fix the highlighted fields before saving."),
+  ).toBeVisible();
+
+  await page
+    .getByRole("button", { name: "Reset drawing keys to defaults" })
+    .click();
+  await expect(field).toHaveValue("L");
+  await expect(
+    page.getByText("Each drawing key can be used only once."),
+  ).toHaveCount(0);
+});
+
+test("removes a drawing key with its clear button", async ({ page }) => {
+  await page.getByRole("button", { name: "Remove Fading ink, key 1" }).click();
+  await expect(
+    page.getByLabel("Fading ink, key 1", { exact: true }),
+  ).toHaveValue("");
+});

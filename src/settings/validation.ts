@@ -8,10 +8,12 @@ import {
   settingsSchema,
   type Settings,
 } from "../bridge/types";
-import { t } from "../i18n";
+import { t, type MessageKey } from "../i18n";
+import { drawKeysProblem, type DrawKeyProblem } from "./drawKeys";
 
 export type FieldKey =
   | "shortcuts"
+  | "drawKeys"
   | "palette"
   | "defaultColor"
   | "defaultWidth"
@@ -43,13 +45,32 @@ export const settingsFormSchema = settingsSchema.superRefine(
         path: ["shortcuts"],
         message: "duplicate",
       });
+    const problem = drawKeysProblem(settings);
+    if (problem)
+      ctx.addIssue({ code: "custom", path: ["drawKeys"], message: problem });
   },
 );
 
-function messageFor(field: FieldKey): string {
+const DRAW_KEY_MESSAGES: Readonly<Record<DrawKeyProblem, MessageKey>> = {
+  reserved: "settings.drawKeys.reserved",
+  duplicate: "settings.drawKeys.duplicate",
+  global: "settings.drawKeys.global",
+};
+
+function isDrawKeyProblem(value: string): value is DrawKeyProblem {
+  return Object.prototype.hasOwnProperty.call(DRAW_KEY_MESSAGES, value);
+}
+
+function messageFor(field: FieldKey, issueMessage: string): string {
   switch (field) {
     case "shortcuts":
       return t("settings.shortcut.duplicate");
+    case "drawKeys":
+      return t(
+        isDrawKeyProblem(issueMessage)
+          ? DRAW_KEY_MESSAGES[issueMessage]
+          : "settings.drawKeys.invalid",
+      );
     case "palette":
     case "defaultColor":
       return t("validation.color");
@@ -61,6 +82,7 @@ function messageFor(field: FieldKey): string {
 function isFieldKey(value: unknown): value is FieldKey {
   return (
     value === "shortcuts" ||
+    value === "drawKeys" ||
     value === "palette" ||
     value === "defaultColor" ||
     value === "defaultWidth" ||
@@ -79,7 +101,7 @@ export function validateSettingsForm(draft: unknown): FormValidation {
   const errors = parsed.error.issues.reduce<FieldErrors>((acc, issue) => {
     const field = issue.path[0];
     if (!isFieldKey(field) || acc[field]) return acc;
-    return { ...acc, [field]: messageFor(field) };
+    return { ...acc, [field]: messageFor(field, issue.message) };
   }, {});
   return { ok: false, errors };
 }

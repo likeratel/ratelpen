@@ -75,6 +75,15 @@
 
 /* Space held: the pointer picks and moves shapes instead of drawing. */
 .overlay.is-active .input-layer.is-selecting {
+  cursor: grab;
+}
+
+.overlay.is-active .input-layer.is-selecting.is-grabbing {
+  cursor: grabbing;
+}
+
+/* Spotlight: the pointer only points. */
+.overlay.is-active .input-layer.is-pointing {
   cursor: default;
 }
 

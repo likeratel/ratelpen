@@ -49,7 +49,7 @@ These work in any app and can be changed in Settings.
 
 ### While drawing
 
-These work only in draw mode and are fixed. Letter keys work the same with a Korean or other non-Latin input source selected.
+These work only in draw mode. The keys for tools, width, fading ink, spotlight, board and clearing are defaults and can be changed in Settings; `Esc`, `Space`, `Shift`, `1`–`8` and undo/redo are fixed. All of these keys, undo/redo included, go by their position on the keyboard: they work the same with a Korean or other non-Latin input source selected, and on other Latin layouts such as AZERTY or Dvorak they are at their QWERTY positions.
 
 **Tools**
 
@@ -80,8 +80,7 @@ These work only in draw mode and are fixed. Letter keys work the same with a Kor
 | hold `Space` + drag a shape | Move the selection |
 | hold `Space` + drag on empty space | Select everything the rectangle touches |
 | hold `Space` + double-click a text | Edit that text |
-| `D` | Delete the selection |
-| `Delete` / `Backspace` | Delete the selection, or clear this screen when nothing is selected |
+| `D` / `Backspace` | Delete the selection, or clear this screen when nothing is selected |
 | `Cmd+Z` / `Ctrl+Z` | Undo |
 | `Shift+Cmd+Z` / `Shift+Ctrl+Z` | Redo |
 
@@ -102,7 +101,7 @@ These work only in draw mode and are fixed. Letter keys work the same with a Kor
 - **Shapes.** Line, arrow, rectangle, ellipse.
 - **Text.** Click where the text should go and type. `Enter` places it, `Shift+Enter` starts a new line, `Esc` cancels. To change a text later, click it with the text tool, or hold `Space` and double-click it from any tool.
 - **Select, move, delete.** Hold `Space` and click a stroke, shape or text to select it; a dashed frame marks it. Keep `Space` held and drag to move it, or press `D` to delete it. Moving and deleting are each one undo step.
-- **Several displays.** Each display gets its own drawing. Undo and `Delete` act on the display that has keyboard focus.
+- **Several displays.** Each display gets its own drawing. Undo and `D` act on the display that has keyboard focus.
 
 ### Colour
 
@@ -128,6 +127,7 @@ These work only in draw mode and are fixed. Letter keys work the same with a Kor
 Open **Settings…** from the menu bar icon or the gear on the toolbar.
 
 - Global shortcuts: click a field and press the new combination. The ✕ button turns a shortcut off.
+- Drawing keys: up to two keys per action, with or without modifiers (`Alt+P`, `Shift+P`, `Cmd+K`). The ✕ button removes a key, and **Reset drawing keys to defaults** brings back the keys listed above. `Esc`, `Space`, `1`–`8`, undo/redo and the global shortcuts can't be used.
 - The eight palette colours, the default colour and width. The default colour applies until a tool has a colour of its own.
 - How long fading ink stays, and whether it is on by default.
 - Spotlight style and size.

@@ -138,7 +138,12 @@ function useOverlayController(props: ReadyOverlayProps) {
     erase: actions.erase,
     dispatch,
   });
-  useOverlayKeyboard(session.active, selection.onKeyAction);
+  useOverlayKeyboard(
+    session.active,
+    settings.drawKeys,
+    props.platform,
+    selection.onKeyAction,
+  );
   useGlobalShortcutKeys(session.active, settings.shortcuts, props.platform, {
     toggleDraw: () => props.patchSession({ active: false }),
     clearAll: () => {
@@ -211,6 +216,7 @@ function ReadyOverlay(props: ReadyOverlayProps) {
         <Toolbar
           session={session}
           palette={settings.palette}
+          drawKeys={settings.drawKeys}
           platform={props.platform}
           canUndo={c.canUndo}
           canRedo={c.canRedo}

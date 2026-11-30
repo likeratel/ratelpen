@@ -50,8 +50,9 @@ interface SelectionDeps {
 }
 
 /**
- * Which shapes are selected, and the keys that act on them: D or Delete
- * removes the selection, Esc drops it before it leaves draw mode.
+ * Which shapes are selected, and the keys that act on them: D or Backspace
+ * removes the selection instead of clearing the screen, Esc drops it before
+ * it leaves draw mode.
  */
 export function useSelection(deps: SelectionDeps) {
   const { active, shapes, erase, dispatch } = deps;
@@ -74,9 +75,7 @@ export function useSelection(deps: SelectionDeps) {
 
   const onKeyAction = useCallback(
     (action: UiAction) => {
-      const removes =
-        action.type === "deleteSelection" || action.type === "clear";
-      if (selection.size > 0 && removes) {
+      if (selection.size > 0 && action.type === "clear") {
         erase(selection);
         setChosen(NO_SELECTION);
         return;
@@ -85,7 +84,7 @@ export function useSelection(deps: SelectionDeps) {
         setChosen(NO_SELECTION);
         return;
       }
-      if (action.type !== "deleteSelection") dispatch(action);
+      dispatch(action);
     },
     [selection, erase, dispatch],
   );

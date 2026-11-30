@@ -39,6 +39,7 @@ interface Settings {           // persisted as settings.json in the app config d
     clearAll: string;          // default "Alt+Shift+C"
     toggleSpotlight: string;   // default "Alt+Shift+S"
   };
+  drawKeys: DrawKeys;          // optional in a stored file (added after 0.1.0); defaults below
   palette: string[];           // exactly 8 "#rrggbb" colours
   defaultColor: string;        // "#rrggbb"
   defaultWidth: number;        // 1..=40
@@ -49,6 +50,15 @@ interface Settings {           // persisted as settings.json in the app config d
   clearOnExit: boolean;        // default true: clear every overlay when draw mode is turned off
   launchAtLogin: boolean;
   lockWhileDrawing: boolean;   // default true; optional in a stored file (added after 0.1.0)
+}
+
+// Draw-mode keys, 0..=2 accelerators per action (same format as `shortcuts`, but a bare key such as
+// "P", "Backspace" or "BracketLeft" is allowed). An empty list leaves the action unbound.
+interface DrawKeys {
+  pen: string[]; highlighter: string[]; line: string[]; arrow: string[];
+  rect: string[]; ellipse: string[]; text: string[]; eraser: string[];
+  thinner: string[]; thicker: string[]; fade: string[]; spotlight: string[];
+  board: string[]; clear: string[];
 }
 
 interface Bootstrap {
@@ -63,13 +73,29 @@ interface IpcError { code: string; message: string; }   // rejected value of eve
 ```
 
 `width`, `defaultWidth`, `fadeSeconds` and `spotlightRadius` are integers. Unknown fields in a session
-patch or in `Settings` are rejected.
+patch, in `Settings` or in `drawKeys` are rejected; `drawKeys` must list all 14 actions.
+
+Draw keys are stored in canonical form, exactly as the settings window records them: modifiers only
+from `CmdOrCtrl`, `Ctrl`, `Super`, `Alt`, `Shift`, in that order and each at most once, then one key
+name: `A`–`Z`, `0`–`9`, `F1`–`F24`, or one of `Space Enter Tab Backspace Delete Escape Insert Home End
+PageUp PageDown Up Down Left Right Minus Equal BracketLeft BracketRight Backslash Semicolon Quote
+Backquote Comma Period Slash`. So `"Alt+Shift+P"` and `"BracketLeft"` are valid, but `"p"`, `"KeyP"`,
+`"Shift+Alt+P"`, `"Cmd+K"` and `"Esc"` are not.
+
+`drawKeys` is rejected with `invalid_settings` when an action has more than two keys, a key is not in
+canonical form or not a valid accelerator, a key is reserved, the same key appears twice (also
+across actions; compared as parsed shortcuts), or a key equals a non-empty global shortcut.
+Reserved: `Escape` and `Space` with any modifiers, `1`–`8` alone or with `Shift`, and `Z` with
+Cmd/Ctrl/Super but without `Alt` (undo/redo).
 
 Error codes: `invalid_session`, `invalid_settings` (also malformed or duplicate shortcuts),
 `invalid_argument`, `shortcut_unavailable`, `settings_save_failed`, `autostart_failed`,
 `capture_permission`, `capture_failed`, `window_failed`.
 
 Default palette: `#ff3b30 #ff9500 #ffd60a #34c759 #0a84ff #bf5af2 #ffffff #1c1c1e`.
+Default draw keys: pen `P`, highlighter `H`, line `L`, arrow `A`, rect `R`, ellipse `O`, text `T`,
+eraser `E`, thinner `BracketLeft`, thicker `BracketRight`, fade `F`, spotlight `S`, board `B`,
+clear `D` and `Backspace`.
 Default colour `#ff3b30`, width `4`, fade `5`s off, spotlight style `focus`, radius `60`.
 
 ## Commands (UI → core)
@@ -95,12 +121,20 @@ Default colour `#ff3b30`, width `4`, fade `5`s off, spotlight style `focus`, rad
 
 ## Keyboard (handled by the focused overlay while draw mode is on)
 
-`P` pen, `H` highlighter, `L` line, `A` arrow, `R` rectangle, `O` ellipse, `T` text, `E` eraser,
-`1`–`8` palette colour, `[` / `]` thinner / thicker, `F` fading ink, `S` spotlight, `B` cycle board,
-`Cmd/Ctrl+Z` undo, `Shift+Cmd/Ctrl+Z` redo, `Delete`/`Backspace` clear this screen, `Esc` leave draw mode.
+Fixed: `1`–`8` palette colour, `Cmd/Ctrl+Z` undo, `Shift+Cmd/Ctrl+Z` redo, `Esc` leave draw mode.
+Configurable through `settings.drawKeys` (defaults): `P` pen, `H` highlighter, `L` line, `A` arrow,
+`R` rectangle, `O` ellipse, `T` text, `E` eraser, `[` / `]` thinner / thicker, `F` fading ink,
+`S` spotlight, `B` cycle board, `D`/`Backspace` clear this screen (the `clear` action).
+All draw-mode keys, undo/redo included, follow the physical key position (`event.code`): an IME or a
+non-Latin input source does not change them, and on other Latin layouts (AZERTY, Dvorak, …) they sit
+at their QWERTY positions. The overlay checks the fixed keys first, then turns the key press into a
+canonical accelerator and looks it up in `drawKeys`. A
+key bound without modifiers also fires with only `Shift` held, unless `Shift`+that key is bound itself.
+Global shortcuts the overlay recognises itself (see Interaction lock) take precedence. In Settings, a
+plain `Tab` or `Shift+Tab` moves focus between fields and so cannot be recorded as a draw key.
 Holding `Space` turns the pointer into a selection tool: click selects a shape (`Shift` toggles one),
 dragging a shape moves the selection, dragging over empty space selects what the rectangle touches.
-With a selection, `D`, `Delete` and `Backspace` delete it and `Esc` drops it instead of leaving draw mode.
+With a selection, the `clear` keys (`D` and `Backspace` by default) delete it and `Esc` drops it instead of leaving draw mode.
 Holding `Shift` while dragging constrains lines to 45° steps and rectangles/ellipses to squares/circles.
 
 Double-clicking a text while `Space` is held, or clicking it with the text tool, opens it for editing.

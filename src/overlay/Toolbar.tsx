@@ -24,11 +24,18 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { TOOLS, type Platform, type Session, type Tool } from "../bridge";
+import {
+  TOOLS,
+  type DrawKeyAction,
+  type DrawKeys,
+  type Platform,
+  type Session,
+  type Tool,
+} from "../bridge";
 import { t } from "../i18n";
-import { KEY_LABELS, commandShortcuts, type UiAction } from "./actions";
+import { formatAccelerator } from "../settings/accelerator";
+import { EXIT_KEY_LABEL, commandShortcuts, type UiAction } from "./actions";
 import { ColorPicker } from "./ColorPicker";
-import { TOOL_SHORTCUT } from "./shortcuts";
 import {
   ICON_SIZE,
   ICON_STROKE,
@@ -51,6 +58,7 @@ const TOOL_ICONS: Readonly<Record<Tool, LucideIcon>> = {
 interface ToolbarProps {
   readonly session: Session;
   readonly palette: readonly string[];
+  readonly drawKeys: DrawKeys;
   readonly platform: Platform;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
@@ -63,19 +71,33 @@ interface ToolbarProps {
 
 type Dispatch = (action: UiAction) => void;
 
+/** Tooltip label of the first key bound to an action, if any. */
+type KeyLabel = (action: DrawKeyAction) => string | undefined;
+
+function keyLabeler(drawKeys: DrawKeys, platform: Platform): KeyLabel {
+  return (action) => {
+    const first = drawKeys[action][0];
+    return first === undefined ? undefined : formatAccelerator(first, platform);
+  };
+}
+
 function Icon({ icon: Component }: { readonly icon: LucideIcon }) {
   return <Component size={ICON_SIZE} strokeWidth={ICON_STROKE} aria-hidden />;
 }
 
-function ToolButtons(props: { tool: Tool | null; onAction: Dispatch }) {
-  const { tool, onAction } = props;
+function ToolButtons(props: {
+  tool: Tool | null;
+  keyLabel: KeyLabel;
+  onAction: Dispatch;
+}) {
+  const { tool, keyLabel, onAction } = props;
   return (
     <div className="tb-group" role="group">
       {TOOLS.map((item) => (
         <ToolbarButton
           key={item}
           label={t(`tool.${item}`)}
-          shortcut={TOOL_SHORTCUT[item]}
+          shortcut={keyLabel(item)}
           pressed={tool === item}
           onClick={() => onAction({ type: "tool", tool: item })}
         >
@@ -164,16 +186,18 @@ function ColorPickerButton(props: { color: string; onAction: Dispatch }) {
 
 function WidthControls({
   width,
+  keyLabel,
   onAction,
 }: {
   width: number;
+  keyLabel: KeyLabel;
   onAction: Dispatch;
 }) {
   return (
     <div className="tb-group" role="group">
       <ToolbarButton
         label={t("toolbar.thinner")}
-        shortcut={KEY_LABELS.thinner}
+        shortcut={keyLabel("thinner")}
         onClick={() => onAction({ type: "width", direction: -1 })}
       >
         <Icon icon={Minus} />
@@ -183,7 +207,7 @@ function WidthControls({
       </output>
       <ToolbarButton
         label={t("toolbar.thicker")}
-        shortcut={KEY_LABELS.thicker}
+        shortcut={keyLabel("thicker")}
         onClick={() => onAction({ type: "width", direction: 1 })}
       >
         <Icon icon={Plus} />
@@ -194,16 +218,18 @@ function WidthControls({
 
 function ModeToggles({
   session,
+  keyLabel,
   onAction,
 }: {
   session: Session;
+  keyLabel: KeyLabel;
   onAction: Dispatch;
 }) {
   return (
     <div className="tb-group" role="group">
       <ToolbarButton
         label={t("toolbar.fade")}
-        shortcut={KEY_LABELS.fade}
+        shortcut={keyLabel("fade")}
         pressed={session.fadeEnabled}
         onClick={() => onAction({ type: "toggleFade" })}
       >
@@ -211,7 +237,7 @@ function ModeToggles({
       </ToolbarButton>
       <ToolbarButton
         label={t("toolbar.spotlight")}
-        shortcut={KEY_LABELS.spotlight}
+        shortcut={keyLabel("spotlight")}
         pressed={session.spotlight}
         onClick={() => onAction({ type: "toggleSpotlight" })}
       >
@@ -219,7 +245,7 @@ function ModeToggles({
       </ToolbarButton>
       <ToolbarButton
         label={t("toolbar.board", { board: t(`board.${session.board}`) })}
-        shortcut={KEY_LABELS.board}
+        shortcut={keyLabel("board")}
         pressed={session.board !== "none"}
         onClick={() => onAction({ type: "cycleBoard" })}
       >
@@ -231,6 +257,7 @@ function ModeToggles({
 
 function HistoryButtons(props: {
   platform: Platform;
+  keyLabel: KeyLabel;
   canUndo: boolean;
   canRedo: boolean;
   onAction: Dispatch;
@@ -256,7 +283,7 @@ function HistoryButtons(props: {
       </ToolbarButton>
       <ToolbarButton
         label={t("toolbar.clear")}
-        shortcut={KEY_LABELS.clear}
+        shortcut={props.keyLabel("clear")}
         onClick={() => props.onAction({ type: "clear" })}
       >
         <Icon icon={Trash} />
@@ -288,7 +315,7 @@ function AppButtons({ onAction }: { onAction: Dispatch }) {
       </ToolbarButton>
       <ToolbarButton
         label={t("toolbar.exit")}
-        shortcut={KEY_LABELS.exit}
+        shortcut={EXIT_KEY_LABEL}
         onClick={() => onAction({ type: "exit" })}
       >
         <Icon icon={LogOut} />
@@ -301,6 +328,7 @@ export function Toolbar(props: ToolbarProps) {
   const ref = useRef<HTMLDivElement>(null);
   const { position, gripHandlers } = useToolbarDrag(ref);
   const { session, onAction } = props;
+  const keyLabel = keyLabeler(props.drawKeys, props.platform);
   const placement: CSSProperties = position
     ? {
         left: position.x,
@@ -334,6 +362,7 @@ export function Toolbar(props: ToolbarProps) {
       </span>
       <ToolButtons
         tool={session.spotlight ? null : session.tool}
+        keyLabel={keyLabel}
         onAction={onAction}
       />
       <ToolbarDivider />
@@ -343,12 +372,17 @@ export function Toolbar(props: ToolbarProps) {
         onAction={onAction}
       />
       <ToolbarDivider />
-      <WidthControls width={session.width} onAction={onAction} />
+      <WidthControls
+        width={session.width}
+        keyLabel={keyLabel}
+        onAction={onAction}
+      />
       <ToolbarDivider />
-      <ModeToggles session={session} onAction={onAction} />
+      <ModeToggles session={session} keyLabel={keyLabel} onAction={onAction} />
       <ToolbarDivider />
       <HistoryButtons
         platform={props.platform}
+        keyLabel={keyLabel}
         canUndo={props.canUndo}
         canRedo={props.canRedo}
         onAction={onAction}

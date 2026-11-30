@@ -42,6 +42,31 @@ test("R selects the rectangle tool and draws an outline", async ({ page }) => {
   expect(await inkAlphaAt(page, 400, 280)).toBe(0);
 });
 
+test("a draw key changed in Settings takes effect right away", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    const fake = window.__ratelpenFake;
+    if (!fake) throw new Error("Fake bridge is not active");
+    const { drawKeys } = fake.snapshot().settings;
+    fake.setSettings({
+      drawKeys: { ...drawKeys, rect: ["Q", "Alt+R"] },
+    });
+  });
+  const rectangle = page.getByRole("button", { name: "Rectangle" });
+  await expect(rectangle).toHaveAttribute("title", "Rectangle (Q)");
+
+  await page.keyboard.press("r");
+  await expect(rectangle).toHaveAttribute("aria-pressed", "false");
+
+  await page.keyboard.press("q");
+  await expect(rectangle).toHaveAttribute("aria-pressed", "true");
+
+  await page.keyboard.press("p");
+  await page.keyboard.press("Alt+KeyR");
+  await expect(rectangle).toHaveAttribute("aria-pressed", "true");
+});
+
 test("the eraser removes a whole stroke in one drag", async ({ page }) => {
   await drag(page, { x: 200, y: 300 }, { x: 600, y: 300 });
   await expectInk(page);
@@ -215,11 +240,10 @@ test("Space+drag moves the selected stroke and Esc only deselects", async ({
   // The first Esc drops the selection; draw mode stays on.
   await page.keyboard.press("Escape");
   await expect(page.getByRole("toolbar")).toBeVisible();
-  await page.keyboard.press("d");
   expect(await inkAlphaAt(page, 350, 320)).toBeGreaterThan(0);
 });
 
-test("a rubber band selects several strokes and Delete removes them", async ({
+test("a rubber band selects several strokes and Backspace removes them", async ({
   page,
 }) => {
   await drag(page, { x: 200, y: 200 }, { x: 400, y: 200 });
@@ -229,7 +253,7 @@ test("a rubber band selects several strokes and Delete removes them", async ({
   await page.keyboard.down("Space");
   await drag(page, { x: 150, y: 150 }, { x: 450, y: 300 });
   await page.keyboard.up("Space");
-  await page.keyboard.press("Delete");
+  await page.keyboard.press("Backspace");
 
   await expect.poll(() => inkAlphaAt(page, 300, 200)).toBe(0);
   expect(await inkAlphaAt(page, 300, 260)).toBe(0);
@@ -246,7 +270,7 @@ test("Space types a space while entering text", async ({ page }) => {
   await expect(editor).toHaveValue("a b");
 });
 
-test("drawing again drops the selection, and D then deletes nothing", async ({
+test("drawing again drops the selection, and D then clears the screen", async ({
   page,
 }) => {
   await drag(page, { x: 200, y: 200 }, { x: 500, y: 200 });
@@ -257,8 +281,24 @@ test("drawing again drops the selection, and D then deletes nothing", async ({
   await drag(page, { x: 200, y: 400 }, { x: 500, y: 400 });
   await page.keyboard.press("d");
 
-  expect(await inkAlphaAt(page, 350, 200)).toBeGreaterThan(0);
-  expect(await inkAlphaAt(page, 350, 400)).toBeGreaterThan(0);
+  await expect.poll(() => inkAlphaAt(page, 350, 200)).toBe(0);
+  expect(await inkAlphaAt(page, 350, 400)).toBe(0);
+});
+
+test("holding Space shows a grab cursor", async ({ page }) => {
+  const input = page.getByTestId("input-canvas");
+  await expect(input).toHaveCSS("cursor", "crosshair");
+  await page.keyboard.down("Space");
+  await expect(input).toHaveCSS("cursor", "grab");
+  await page.mouse.move(600, 500);
+  await page.mouse.down();
+  await expect(input).toHaveCSS("cursor", "grabbing");
+  await page.mouse.move(650, 540, { steps: 4 });
+  await expect(input).toHaveCSS("cursor", "grabbing");
+  await page.mouse.up();
+  await expect(input).toHaveCSS("cursor", "grab");
+  await page.keyboard.up("Space");
+  await expect(input).toHaveCSS("cursor", "crosshair");
 });
 
 test("moving several strokes is one undo step, and the bin still clears all", async ({

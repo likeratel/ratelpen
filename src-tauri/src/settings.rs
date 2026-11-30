@@ -3,7 +3,7 @@
 use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
-use tauri_plugin_global_shortcut::Shortcut;
+use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
 
 use crate::validate::{check_color, check_range};
 
@@ -12,6 +12,8 @@ pub const PALETTE_SIZE: usize = 8;
 pub const WIDTH_RANGE: std::ops::RangeInclusive<u32> = 1..=40;
 pub const FADE_SECONDS_RANGE: std::ops::RangeInclusive<u32> = 1..=60;
 pub const SPOTLIGHT_RADIUS_RANGE: std::ops::RangeInclusive<u32> = 20..=300;
+/// Keys one draw-mode action may have.
+pub const MAX_KEYS_PER_DRAW_ACTION: usize = 2;
 
 const DEFAULT_PALETTE: [&str; PALETTE_SIZE] = [
     "#ff3b30", "#ff9500", "#ffd60a", "#34c759", "#0a84ff", "#bf5af2", "#ffffff", "#1c1c1e",
@@ -43,11 +45,219 @@ pub struct Shortcuts {
     pub toggle_spotlight: String,
 }
 
+/// Keys for the configurable draw-mode actions (`drawKeys` in `CONTRACT.md`).
+/// Each list holds up to two accelerators; an empty list leaves the action unbound.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DrawKeys {
+    pub pen: Vec<String>,
+    pub highlighter: Vec<String>,
+    pub line: Vec<String>,
+    pub arrow: Vec<String>,
+    pub rect: Vec<String>,
+    pub ellipse: Vec<String>,
+    pub text: Vec<String>,
+    pub eraser: Vec<String>,
+    pub thinner: Vec<String>,
+    pub thicker: Vec<String>,
+    pub fade: Vec<String>,
+    pub spotlight: Vec<String>,
+    pub board: Vec<String>,
+    pub clear: Vec<String>,
+}
+
+fn keys(accelerators: &[&str]) -> Vec<String> {
+    accelerators.iter().map(|key| (*key).into()).collect()
+}
+
+impl Default for DrawKeys {
+    fn default() -> Self {
+        Self {
+            pen: keys(&["P"]),
+            highlighter: keys(&["H"]),
+            line: keys(&["L"]),
+            arrow: keys(&["A"]),
+            rect: keys(&["R"]),
+            ellipse: keys(&["O"]),
+            text: keys(&["T"]),
+            eraser: keys(&["E"]),
+            thinner: keys(&["BracketLeft"]),
+            thicker: keys(&["BracketRight"]),
+            fade: keys(&["F"]),
+            spotlight: keys(&["S"]),
+            board: keys(&["B"]),
+            clear: keys(&["D", "Backspace"]),
+        }
+    }
+}
+
+impl DrawKeys {
+    /// Every action's key list, with the action's contract name.
+    fn lists(&self) -> [(&'static str, &[String]); 14] {
+        [
+            ("pen", &self.pen),
+            ("highlighter", &self.highlighter),
+            ("line", &self.line),
+            ("arrow", &self.arrow),
+            ("rect", &self.rect),
+            ("ellipse", &self.ellipse),
+            ("text", &self.text),
+            ("eraser", &self.eraser),
+            ("thinner", &self.thinner),
+            ("thicker", &self.thicker),
+            ("fade", &self.fade),
+            ("spotlight", &self.spotlight),
+            ("board", &self.board),
+            ("clear", &self.clear),
+        ]
+    }
+
+    /// At most two keys per action, each a valid accelerator that is not
+    /// reserved, used once across all actions and not a global shortcut.
+    fn validate(&self, globals: &[(ShortcutAction, Shortcut)]) -> Result<(), String> {
+        let mut seen: Vec<Shortcut> = Vec::new();
+        for (action, accelerators) in self.lists() {
+            if accelerators.len() > MAX_KEYS_PER_DRAW_ACTION {
+                return Err(format!(
+                    "drawKeys.{action} may have at most {MAX_KEYS_PER_DRAW_ACTION} keys."
+                ));
+            }
+            for accelerator in accelerators {
+                if !is_canonical_draw_key(accelerator) {
+                    return Err(format!(
+                        "\"{accelerator}\" is not written as the settings window records keys."
+                    ));
+                }
+                let shortcut = Shortcut::from_str(accelerator)
+                    .map_err(|_| format!("\"{accelerator}\" is not a valid key."))?;
+                if is_reserved_draw_key(&shortcut) {
+                    return Err(format!(
+                        "\"{accelerator}\" is reserved and can't be a drawing key."
+                    ));
+                }
+                if seen.iter().any(|other| other.id() == shortcut.id()) {
+                    return Err(format!(
+                        "\"{accelerator}\" is assigned to more than one drawing action."
+                    ));
+                }
+                if globals
+                    .iter()
+                    .any(|(_, global)| global.id() == shortcut.id())
+                {
+                    return Err(format!("\"{accelerator}\" is already a global shortcut."));
+                }
+                seen.push(shortcut);
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Modifier names a draw key may use, in the only order the UI writes them.
+const CANONICAL_MODIFIERS: [&str; 5] = ["CmdOrCtrl", "Ctrl", "Super", "Alt", "Shift"];
+
+/// Key names besides letters, digits and F1–F24 (`keyNameForCode` in the UI).
+const CANONICAL_NAMED_KEYS: [&str; 26] = [
+    "Space",
+    "Enter",
+    "Tab",
+    "Backspace",
+    "Delete",
+    "Escape",
+    "Insert",
+    "Home",
+    "End",
+    "PageUp",
+    "PageDown",
+    "Up",
+    "Down",
+    "Left",
+    "Right",
+    "Minus",
+    "Equal",
+    "BracketLeft",
+    "BracketRight",
+    "Backslash",
+    "Semicolon",
+    "Quote",
+    "Backquote",
+    "Comma",
+    "Period",
+    "Slash",
+];
+const MAX_FUNCTION_KEY: u32 = 24;
+
+fn is_canonical_key_name(key: &str) -> bool {
+    let single = |test: fn(&char) -> bool| key.len() == 1 && key.chars().all(|c| test(&c));
+    if single(char::is_ascii_uppercase) || single(char::is_ascii_digit) {
+        return true;
+    }
+    if let Some(number) = key.strip_prefix('F') {
+        let plain_number = !number.is_empty()
+            && number.len() <= 2
+            && !number.starts_with('0')
+            && number.chars().all(|c| c.is_ascii_digit());
+        return plain_number
+            && number
+                .parse::<u32>()
+                .is_ok_and(|n| (1..=MAX_FUNCTION_KEY).contains(&n));
+    }
+    CANONICAL_NAMED_KEYS.contains(&key)
+}
+
+/// The exact form the settings window records ("CmdOrCtrl+Alt+Shift+P",
+/// "BracketLeft"), so the overlay can match key presses by string.
+fn is_canonical_draw_key(accelerator: &str) -> bool {
+    let mut parts: Vec<&str> = accelerator.split('+').collect();
+    let Some(key) = parts.pop() else {
+        return false;
+    };
+    let mut next_allowed = 0;
+    for modifier in parts {
+        let Some(index) = CANONICAL_MODIFIERS[next_allowed..]
+            .iter()
+            .position(|name| *name == modifier)
+        else {
+            return false;
+        };
+        next_allowed += index + 1;
+    }
+    is_canonical_key_name(key)
+}
+
+const PALETTE_DIGITS: [Code; PALETTE_SIZE] = [
+    Code::Digit1,
+    Code::Digit2,
+    Code::Digit3,
+    Code::Digit4,
+    Code::Digit5,
+    Code::Digit6,
+    Code::Digit7,
+    Code::Digit8,
+];
+
+/// Keys the overlay keeps for itself: Esc and Space with any modifiers, the
+/// palette digits 1–8 alone or with Shift, and Z with Cmd/Ctrl/Super but no
+/// Alt (undo, redo).
+fn is_reserved_draw_key(shortcut: &Shortcut) -> bool {
+    let mods = shortcut.mods;
+    match shortcut.key {
+        Code::Escape | Code::Space => true,
+        Code::KeyZ => {
+            mods.intersects(Modifiers::CONTROL | Modifiers::SUPER) && !mods.contains(Modifiers::ALT)
+        }
+        key => PALETTE_DIGITS.contains(&key) && (mods - Modifiers::SHIFT).is_empty(),
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Settings {
     pub version: u32,
     pub shortcuts: Shortcuts,
+    /// Added after 0.1.0; a settings file without it gets the default keys.
+    #[serde(default)]
+    pub draw_keys: DrawKeys,
     pub palette: Vec<String>,
     pub default_color: String,
     pub default_width: u32,
@@ -75,6 +285,7 @@ impl Default for Settings {
                 clear_all: DEFAULT_CLEAR_ALL.into(),
                 toggle_spotlight: DEFAULT_TOGGLE_SPOTLIGHT.into(),
             },
+            draw_keys: DrawKeys::default(),
             palette: DEFAULT_PALETTE
                 .iter()
                 .map(|color| (*color).into())
@@ -98,7 +309,8 @@ impl Settings {
         if self.version != SETTINGS_VERSION {
             return Err(format!("version must be {SETTINGS_VERSION}."));
         }
-        self.shortcuts.validate()?;
+        let globals = self.shortcuts.parsed()?;
+        self.draw_keys.validate(&globals)?;
         if self.palette.len() != PALETTE_SIZE {
             return Err(format!(
                 "palette must contain exactly {PALETTE_SIZE} colours."
@@ -161,10 +373,6 @@ impl Shortcuts {
         }
         Ok(parsed)
     }
-
-    fn validate(&self) -> Result<(), String> {
-        self.parsed().map(|_| ())
-    }
 }
 
 #[cfg(test)]
@@ -183,6 +391,154 @@ mod tests {
         json.as_object_mut().unwrap().remove("lockWhileDrawing");
         let settings: Settings = serde_json::from_value(json).unwrap();
         assert!(settings.lock_while_drawing);
+    }
+
+    #[test]
+    fn a_settings_file_without_draw_keys_gets_the_defaults() {
+        let mut json = serde_json::to_value(Settings::default()).unwrap();
+        json.as_object_mut().unwrap().remove("drawKeys");
+        json.as_object_mut().unwrap().remove("lockWhileDrawing");
+        let settings: Settings = serde_json::from_value(json).unwrap();
+        assert_eq!(settings.draw_keys, DrawKeys::default());
+        assert!(settings.validate().is_ok());
+    }
+
+    #[test]
+    fn default_draw_keys_match_the_contract() {
+        let json = serde_json::to_value(Settings::default()).unwrap();
+        assert_eq!(json["drawKeys"]["pen"], serde_json::json!(["P"]));
+        assert_eq!(
+            json["drawKeys"]["thinner"],
+            serde_json::json!(["BracketLeft"])
+        );
+        assert_eq!(
+            json["drawKeys"]["clear"],
+            serde_json::json!(["D", "Backspace"])
+        );
+    }
+
+    #[test]
+    fn draw_keys_allow_none_two_and_modifier_combos() {
+        let settings = with(|s| {
+            s.draw_keys.pen = vec!["Alt+P".into(), "Shift+P".into()];
+            s.draw_keys.rect = vec!["CmdOrCtrl+K".into()];
+            s.draw_keys.fade = Vec::new();
+            s.draw_keys.eraser = vec!["9".into()];
+        });
+        assert_eq!(settings.validate(), Ok(()));
+    }
+
+    #[test]
+    fn rejects_more_than_two_draw_keys() {
+        let settings = with(|s| s.draw_keys.pen = keys(&["P", "Q", "W"]));
+        assert!(settings.validate().is_err());
+    }
+
+    #[test]
+    fn rejects_reserved_draw_keys() {
+        for key in [
+            "Escape",
+            "Shift+Escape",
+            "Space",
+            "Alt+Space",
+            "1",
+            "8",
+            "Shift+3",
+            "CmdOrCtrl+Z",
+            "CmdOrCtrl+Shift+Z",
+            "Ctrl+Z",
+            "Ctrl+Shift+Z",
+            "Super+Z",
+        ] {
+            let settings = with(|s| s.draw_keys.pen = keys(&[key]));
+            assert!(settings.validate().is_err(), "{key} should be reserved");
+        }
+        for key in ["Z", "Shift+Z", "Alt+Z", "CmdOrCtrl+Alt+Z", "9", "Alt+1"] {
+            let settings = with(|s| s.draw_keys.pen = keys(&[key]));
+            assert_eq!(settings.validate(), Ok(()), "{key} should be allowed");
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_or_empty_draw_keys() {
+        assert!(with(|s| s.draw_keys.pen = keys(&["Nope"]))
+            .validate()
+            .is_err());
+        assert!(with(|s| s.draw_keys.pen = keys(&[""])).validate().is_err());
+    }
+
+    #[test]
+    fn rejects_draw_keys_not_in_canonical_form() {
+        for key in [
+            "p",
+            "KeyP",
+            "Digit1",
+            "Shift+Alt+P",
+            "Cmd+K",
+            "Command+K",
+            "Option+P",
+            "Control+P",
+            "Alt+Alt+P",
+            "Esc",
+            "[",
+            "bracketleft",
+            "F0",
+            "F25",
+            "F01",
+            "Alt+",
+            "+P",
+            "Alt+Shift",
+        ] {
+            let settings = with(|s| s.draw_keys.pen = keys(&[key]));
+            assert!(settings.validate().is_err(), "{key} should be rejected");
+        }
+        for key in [
+            "CmdOrCtrl+Ctrl+Super+Alt+Shift+P",
+            "F1",
+            "F24",
+            "Alt+BracketLeft",
+            "Shift+Slash",
+            "0",
+            "Enter",
+        ] {
+            let settings = with(|s| s.draw_keys.pen = keys(&[key]));
+            assert_eq!(settings.validate(), Ok(()), "{key} should be accepted");
+        }
+    }
+
+    #[test]
+    fn rejects_duplicate_draw_keys() {
+        assert!(with(|s| s.draw_keys.pen = keys(&["Q", "Q"]))
+            .validate()
+            .is_err());
+        assert!(with(|s| s.draw_keys.pen = keys(&["H"])).validate().is_err());
+        assert!(with(|s| {
+            s.draw_keys.pen = keys(&["Alt+Shift+P"]);
+            s.draw_keys.rect = keys(&["Shift+Alt+P"]);
+        })
+        .validate()
+        .is_err());
+    }
+
+    #[test]
+    fn rejects_draw_keys_that_are_global_shortcuts() {
+        let settings = with(|s| s.draw_keys.pen = keys(&[DEFAULT_CLEAR_ALL]));
+        assert!(settings.validate().is_err());
+        let settings = with(|s| {
+            s.draw_keys.pen = keys(&[DEFAULT_CLEAR_ALL]);
+            s.shortcuts.clear_all = String::new();
+        });
+        assert_eq!(settings.validate(), Ok(()));
+    }
+
+    #[test]
+    fn rejects_unknown_or_missing_draw_actions() {
+        let mut json = serde_json::to_value(Settings::default()).unwrap();
+        json["drawKeys"]["laser"] = serde_json::json!(["X"]);
+        assert!(serde_json::from_value::<Settings>(json).is_err());
+        let mut json = serde_json::to_value(Settings::default()).unwrap();
+        json["drawKeys"].as_object_mut().unwrap().remove("pen");
+        assert!(serde_json::from_value::<Settings>(json).is_err());
     }
 
     #[test]

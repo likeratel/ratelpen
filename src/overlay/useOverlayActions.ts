@@ -52,9 +52,6 @@ export function useOverlayActions(
         case "clear":
           documentActions.clear();
           return;
-        case "deleteSelection":
-          // Handled where the selection lives (useSelection).
-          return;
         case "capture":
           void capture(action.destination);
           return;

@@ -1,6 +1,6 @@
 import type { FormEvent } from "react";
 import { t } from "../i18n";
-import { KeyReference } from "./KeyReference";
+import { DrawKeysSection } from "./DrawKeysSection";
 import {
   FadeSection,
   GeneralSection,
@@ -94,7 +94,7 @@ export function SettingsApp() {
         <FadeSection {...sectionProps} />
         <SpotlightSection {...sectionProps} />
         <GeneralSection {...sectionProps} />
-        <KeyReference platform={load.platform} />
+        <DrawKeysSection {...sectionProps} platform={load.platform} />
         <footer className="settings-footer">
           <StatusLine status={status} dirty={dirty} />
           <button

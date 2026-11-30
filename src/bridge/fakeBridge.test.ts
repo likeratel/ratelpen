@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createFakeBridge, FAKE_UNAVAILABLE_SHORTCUTS } from "./fakeBridge";
-import { DEFAULT_SETTINGS, type Session } from "./types";
+import { DEFAULT_DRAW_KEYS, DEFAULT_SETTINGS, type Session } from "./types";
 
 describe("fake bridge", () => {
   it("starts in draw mode and emits session changes", async () => {
@@ -33,6 +33,14 @@ describe("fake bridge", () => {
       code: "shortcut_unavailable",
     });
     expect(bridge.controls.snapshot().settings).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it("rejects draw keys the core would reject", async () => {
+    const bridge = createFakeBridge();
+    const drawKeys = { ...DEFAULT_DRAW_KEYS, pen: ["Escape"] };
+    await expect(
+      bridge.saveSettings({ ...DEFAULT_SETTINGS, drawKeys }),
+    ).rejects.toMatchObject({ code: "invalid_settings" });
   });
 
   it("captures without a path", async () => {

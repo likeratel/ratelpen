@@ -1,3 +1,4 @@
+import { drawKeysProblem } from "../settings/drawKeys";
 import {
   BridgeError,
   type Bridge,
@@ -30,6 +31,8 @@ export interface FakeBridgeControls {
   emitCursor(position: CursorPosition): void;
   emitOverlayCommand(command: OverlayCommand): void;
   setSession(patch: SessionPatch): void;
+  /** Saves settings as the settings window would (validated, then broadcast). */
+  setSettings(patch: Partial<Settings>): void;
   snapshot(): { session: Session; settings: Settings; hasContent: boolean };
 }
 
@@ -75,11 +78,32 @@ export function createFakeBridge(
     return session;
   };
 
+  const saveSettings = (next: unknown): Settings => {
+    const parsed = settingsSchema.safeParse(next);
+    if (!parsed.success) throw invalid("Invalid settings");
+    if (drawKeysProblem(parsed.data))
+      throw new BridgeError("invalid_settings", "Invalid draw keys");
+    const taken = Object.values(parsed.data.shortcuts).find((shortcut) =>
+      FAKE_UNAVAILABLE_SHORTCUTS.includes(shortcut),
+    );
+    if (taken)
+      throw new BridgeError(
+        "shortcut_unavailable",
+        `The shortcut ${taken} is already used by another app.`,
+      );
+    settings = parsed.data;
+    emit(settingsChannel, settings);
+    return settings;
+  };
+
   const controls: FakeBridgeControls = {
     emitCursor: (position) => emit(cursorChannel, position),
     emitOverlayCommand: (command) => emit(commandChannel, command),
     setSession: (patch) => {
       setSession(patch);
+    },
+    setSettings: (patch) => {
+      saveSettings({ ...settings, ...patch });
     },
     snapshot: () => ({ session, settings, hasContent }),
   };
@@ -97,21 +121,7 @@ export function createFakeBridge(
       if (!parsed.success) throw invalid("Invalid session patch");
       return setSession(parsed.data);
     },
-    saveSettings: async (next) => {
-      const parsed = settingsSchema.safeParse(next);
-      if (!parsed.success) throw invalid("Invalid settings");
-      const taken = Object.values(parsed.data.shortcuts).find((shortcut) =>
-        FAKE_UNAVAILABLE_SHORTCUTS.includes(shortcut),
-      );
-      if (taken)
-        throw new BridgeError(
-          "shortcut_unavailable",
-          `The shortcut ${taken} is already used by another app.`,
-        );
-      settings = parsed.data;
-      emit(settingsChannel, settings);
-      return settings;
-    },
+    saveSettings: async (next) => saveSettings(next),
     reportContent: async (value) => {
       hasContent = value;
     },

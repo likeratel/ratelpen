@@ -111,24 +111,35 @@ export const ko: Record<MessageKey, string> = {
     "그리는 동안 키보드 잠금: 앱 전환, Mission Control, 다른 단축키 막기 (macOS, 손쉬운 사용 권한 필요)",
   "settings.launchAtLogin": "로그인할 때 ratelpen 열기",
 
-  "settings.keys": "그리기 단축키",
-  "settings.keysHint": "그리기 모드에서 쓸 수 있으며 바꿀 수 없습니다.",
+  "settings.keys": "그리기 키",
+  "settings.keysHint":
+    "그리기 모드에서 쓰는 키입니다. 입력 칸을 누른 뒤 키를 누르세요. 보조 키와 함께 눌러도 됩니다. 동작마다 키를 두 개까지 둘 수 있습니다.",
+  "settings.keys.fixed": "바꿀 수 없는 키",
   "settings.keys.action": "동작",
   "settings.keys.key": "키",
-  "settings.keys.tools":
-    "펜, 형광펜, 직선, 화살표, 사각형, 타원, 텍스트, 지우개",
   "settings.keys.colors": "팔레트 색",
-  "settings.keys.width": "가늘게 / 굵게",
   "settings.keys.fade": "사라지는 잉크",
   "settings.keys.spotlight": "스포트라이트",
   "settings.keys.board": "보드 바꾸기(끔, 흰색, 검은색)",
   "settings.keys.undo": "실행 취소",
   "settings.keys.redo": "다시 실행",
   "settings.keys.select": "선택, 드래그하면 이동(Shift는 추가)",
-  "settings.keys.deleteSelected": "선택한 것 지우기",
-  "settings.keys.clear": "이 화면 지우기",
+  "settings.keys.clear": "선택한 것 지우기. 선택이 없으면 이 화면 지우기",
   "settings.keys.exit": "그리기 모드 끝내기",
   "settings.keys.constrain": "45° 직선, 정사각형, 원(드래그 중)",
+
+  "settings.drawKeys.slot": "{action} 키 {index}",
+  "settings.drawKeys.none": "없음",
+  "settings.drawKeys.remove": "{name} 지우기",
+  "settings.drawKeys.reset": "그리기 키를 기본값으로 되돌리기",
+  "settings.drawKeys.reservedKey":
+    "바꿀 수 없는 키입니다. Esc, Space, 1–8, 실행 취소/다시 실행은 다른 동작에 쓸 수 없습니다.",
+  "settings.drawKeys.reserved":
+    "Esc, Space, 1–8, 실행 취소/다시 실행은 그리기 키로 쓸 수 없습니다.",
+  "settings.drawKeys.duplicate": "그리기 키는 한 번씩만 쓸 수 있습니다.",
+  "settings.drawKeys.global":
+    "전역 단축키와 같은 그리기 키가 있습니다. 다른 키를 고르세요.",
+  "settings.drawKeys.invalid": "올바르지 않은 그리기 키가 있습니다.",
 
   "validation.range": "{min}~{max} 사이의 정수를 입력하세요.",
   "validation.color": "#ff3b30 같은 색 값을 쓰세요.",

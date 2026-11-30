@@ -91,15 +91,119 @@ function modifierNames(input: AcceleratorInput, platform: Platform): string[] {
   ].filter((name): name is string => name !== null);
 }
 
-export function acceleratorFromEvent(
+export type KeyComboResult = Exclude<
+  AcceleratorResult,
+  { readonly kind: "needsModifier" }
+>;
+
+/**
+ * Any key, with or without modifiers, in accelerator form ("P", "Shift+P",
+ * "CmdOrCtrl+K"). Draw-mode keys are recorded and matched with this.
+ */
+export function keyComboFromEvent(
   input: AcceleratorInput,
   platform: Platform,
-): AcceleratorResult {
+): KeyComboResult {
   if (MODIFIER_KEYS.has(input.key)) return { kind: "pending" };
   const key = keyNameForCode(input.code);
   if (key === null) return { kind: "unsupported" };
   const modifiers = modifierNames(input, platform);
+  return { kind: "ok", accelerator: [...modifiers, key].join("+") };
+}
+
+/** A global shortcut: like `keyComboFromEvent`, but needs a modifier other than Shift. */
+export function acceleratorFromEvent(
+  input: AcceleratorInput,
+  platform: Platform,
+): AcceleratorResult {
+  const combo = keyComboFromEvent(input, platform);
+  if (combo.kind !== "ok") return combo;
+  const modifiers = combo.accelerator.split("+").slice(0, -1);
   const hasPrimary = modifiers.some((name) => name !== "Shift");
   if (!hasPrimary) return { kind: "needsModifier" };
-  return { kind: "ok", accelerator: [...modifiers, key].join("+") };
+  return combo;
+}
+
+/** Splits "Alt+Shift+P" into its modifiers and key. */
+export function splitAccelerator(accelerator: string): {
+  readonly modifiers: readonly string[];
+  readonly key: string;
+} {
+  const parts = accelerator.split("+");
+  return { modifiers: parts.slice(0, -1), key: parts[parts.length - 1] };
+}
+
+const MAC_MODIFIER_LABELS: Readonly<Record<string, string>> = {
+  CmdOrCtrl: "⌘",
+  Ctrl: "⌃",
+  Super: "⌘",
+  Alt: "⌥",
+  Shift: "⇧",
+};
+
+/** macOS lists modifiers as ⌃⌥⇧⌘. */
+const MAC_MODIFIER_ORDER: readonly string[] = [
+  "Ctrl",
+  "Alt",
+  "Shift",
+  "CmdOrCtrl",
+  "Super",
+];
+
+const OTHER_MODIFIER_LABELS: Readonly<Record<string, string>> = {
+  CmdOrCtrl: "Ctrl",
+  Ctrl: "Ctrl",
+  Super: "Win",
+  Alt: "Alt",
+  Shift: "Shift",
+};
+
+const KEY_LABELS: Readonly<Record<string, string>> = {
+  BracketLeft: "[",
+  BracketRight: "]",
+  Minus: "-",
+  Equal: "=",
+  Backslash: "\\",
+  Semicolon: ";",
+  Quote: "'",
+  Backquote: "`",
+  Comma: ",",
+  Period: ".",
+  Slash: "/",
+  Escape: "Esc",
+  Up: "↑",
+  Down: "↓",
+  Left: "←",
+  Right: "→",
+};
+
+const MAC_KEY_LABELS: Readonly<Record<string, string>> = {
+  Backspace: "⌫",
+  Delete: "⌦",
+  Enter: "↩",
+  Tab: "⇥",
+};
+
+/**
+ * Human-readable form of an accelerator: "⌥⇧P" on macOS, "Alt+Shift+P"
+ * elsewhere. Shared by the toolbar tooltips and the settings window.
+ */
+export function formatAccelerator(
+  accelerator: string,
+  platform: Platform,
+): string {
+  if (accelerator === "") return "";
+  const { modifiers, key } = splitAccelerator(accelerator);
+  const isMac = platform === "macos";
+  const keyLabel =
+    (isMac ? MAC_KEY_LABELS[key] : undefined) ?? KEY_LABELS[key] ?? key;
+  if (!isMac) {
+    const names = modifiers.map((name) => OTHER_MODIFIER_LABELS[name] ?? name);
+    return [...names, keyLabel].join("+");
+  }
+  const ordered = [...modifiers].sort(
+    (a, b) => MAC_MODIFIER_ORDER.indexOf(a) - MAC_MODIFIER_ORDER.indexOf(b),
+  );
+  const symbols = ordered.map((name) => MAC_MODIFIER_LABELS[name] ?? name);
+  return [...symbols, keyLabel].join("");
 }

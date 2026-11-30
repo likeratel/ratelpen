@@ -1,11 +1,16 @@
 import {
   BOARDS,
+  DRAW_KEY_ACTIONS,
   PALETTE_SIZE,
   WIDTH_MAX,
   WIDTH_MIN,
   type Board,
+  type DrawKeyAction,
+  type DrawKeys,
+  type Platform,
   type Tool,
 } from "../bridge/types";
+import { keyComboFromEvent, splitAccelerator } from "../settings/accelerator";
 
 // Pure mapping from key presses to overlay actions (CONTRACT.md, Keyboard).
 
@@ -20,7 +25,6 @@ export type OverlayAction =
   | { type: "undo" }
   | { type: "redo" }
   | { type: "clear" }
-  | { type: "deleteSelection" }
   | { type: "exit" };
 
 export interface KeyInput {
@@ -31,29 +35,6 @@ export interface KeyInput {
   readonly altKey: boolean;
   readonly shiftKey: boolean;
 }
-
-export const TOOL_KEYS: Readonly<Record<string, Tool>> = {
-  p: "pen",
-  h: "highlighter",
-  l: "line",
-  a: "arrow",
-  r: "rect",
-  o: "ellipse",
-  t: "text",
-  e: "eraser",
-};
-
-/** Shortcut letter shown next to each tool. */
-export const TOOL_SHORTCUT: Readonly<Record<Tool, string>> = {
-  pen: "P",
-  highlighter: "H",
-  line: "L",
-  arrow: "A",
-  rect: "R",
-  ellipse: "O",
-  text: "T",
-  eraser: "E",
-};
 
 /** Comfortable width stops for `[` / `]` and the toolbar buttons. */
 export const WIDTH_STEPS: readonly number[] = [
@@ -74,53 +55,78 @@ export function nextBoard(board: Board): Board {
   return BOARDS[(index + 1) % BOARDS.length];
 }
 
-/** Letter from the key when it is ASCII, otherwise from the physical key (IME, other scripts). */
-function letterOf(input: KeyInput): string | null {
-  if (/^[a-z]$/i.test(input.key)) return input.key.toLowerCase();
-  const match = /^Key([A-Z])$/.exec(input.code);
-  return match ? match[1].toLowerCase() : null;
-}
-
 function digitOf(input: KeyInput): number | null {
   const match = /^Digit([0-9])$/.exec(input.code);
   if (match) return Number(match[1]);
   return /^[0-9]$/.test(input.key) ? Number(input.key) : null;
 }
 
-function commandAction(input: KeyInput): OverlayAction | null {
-  if (letterOf(input) !== "z" || input.altKey) return null;
-  return input.shiftKey ? { type: "redo" } : { type: "undo" };
-}
+/** Overlay action for each configurable draw-mode key. */
+export const DRAW_KEY_ACTION: Readonly<Record<DrawKeyAction, OverlayAction>> = {
+  pen: { type: "tool", tool: "pen" },
+  highlighter: { type: "tool", tool: "highlighter" },
+  line: { type: "tool", tool: "line" },
+  arrow: { type: "tool", tool: "arrow" },
+  rect: { type: "tool", tool: "rect" },
+  ellipse: { type: "tool", tool: "ellipse" },
+  text: { type: "tool", tool: "text" },
+  eraser: { type: "tool", tool: "eraser" },
+  thinner: { type: "width", direction: -1 },
+  thicker: { type: "width", direction: 1 },
+  fade: { type: "toggleFade" },
+  spotlight: { type: "toggleSpotlight" },
+  board: { type: "cycleBoard" },
+  clear: { type: "clear" },
+};
 
-function plainAction(input: KeyInput): OverlayAction | null {
-  switch (input.key) {
-    case "Escape":
-      return { type: "exit" };
-    case "Delete":
-    case "Backspace":
-      return { type: "clear" };
-    case "[":
-      return { type: "width", direction: -1 };
-    case "]":
-      return { type: "width", direction: 1 };
+/**
+ * Keys that never change: Esc, Cmd/Ctrl+Z (+Shift) and the palette digits.
+ * Z is the physical key, like the draw keys and the reserved-key rules.
+ */
+function fixedAction(input: KeyInput): OverlayAction | null {
+  const command = input.metaKey || input.ctrlKey;
+  if (command) {
+    if (input.code !== "KeyZ" || input.altKey) return null;
+    return input.shiftKey ? { type: "redo" } : { type: "undo" };
   }
-  if (input.code === "BracketLeft") return { type: "width", direction: -1 };
-  if (input.code === "BracketRight") return { type: "width", direction: 1 };
+  if (input.altKey) return null;
+  if (input.key === "Escape") return { type: "exit" };
   const digit = digitOf(input);
   if (digit !== null && digit >= 1 && digit <= PALETTE_SIZE)
     return { type: "color", index: digit - 1 };
-  const letter = letterOf(input);
-  if (letter === null) return null;
-  if (letter in TOOL_KEYS) return { type: "tool", tool: TOOL_KEYS[letter] };
-  if (letter === "f") return { type: "toggleFade" };
-  if (letter === "s") return { type: "toggleSpotlight" };
-  if (letter === "b") return { type: "cycleBoard" };
-  if (letter === "d") return { type: "deleteSelection" };
   return null;
 }
 
-export function actionForKey(input: KeyInput): OverlayAction | null {
-  if (input.metaKey || input.ctrlKey) return commandAction(input);
-  if (input.altKey) return null;
-  return plainAction(input);
+function boundAction(
+  accelerator: string,
+  drawKeys: DrawKeys,
+): OverlayAction | null {
+  const action = DRAW_KEY_ACTIONS.find((name) =>
+    drawKeys[name].includes(accelerator),
+  );
+  return action ? DRAW_KEY_ACTION[action] : null;
+}
+
+/**
+ * Maps a key press to an overlay action. Fixed keys come first, then the
+ * user's draw keys, matched on the physical key (`event.code`) so an IME or
+ * another script does not get in the way. A key bound without modifiers also
+ * fires with Shift held, unless Shift+key is bound to something itself.
+ */
+export function actionForKey(
+  input: KeyInput,
+  drawKeys: DrawKeys,
+  platform: Platform,
+): OverlayAction | null {
+  const fixed = fixedAction(input);
+  if (fixed) return fixed;
+  const combo = keyComboFromEvent(input, platform);
+  if (combo.kind !== "ok") return null;
+  const exact = boundAction(combo.accelerator, drawKeys);
+  if (exact) return exact;
+  const onlyShift =
+    input.shiftKey && !input.metaKey && !input.ctrlKey && !input.altKey;
+  if (!onlyShift) return null;
+  const { key } = splitAccelerator(combo.accelerator);
+  return boundAction(key, drawKeys);
 }

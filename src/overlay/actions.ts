@@ -17,12 +17,5 @@ export function commandShortcuts(platform: Platform): {
     : { undo: "Ctrl+Z", redo: "Ctrl+Shift+Z" };
 }
 
-export const KEY_LABELS = {
-  clear: "Delete",
-  exit: "Esc",
-  thinner: "[",
-  thicker: "]",
-  fade: "F",
-  spotlight: "S",
-  board: "B",
-} as const;
+/** Label of the fixed key that leaves draw mode. */
+export const EXIT_KEY_LABEL = "Esc";

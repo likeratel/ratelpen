@@ -1,7 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, sessionFromSettings } from "../bridge/types";
+import {
+  DEFAULT_DRAW_KEYS,
+  DEFAULT_SETTINGS,
+  sessionFromSettings,
+  type DrawKeys,
+} from "../bridge/types";
 import { sessionPatchFor } from "./sessionPatch";
-import { actionForKey, nextBoard, stepWidth, type KeyInput } from "./shortcuts";
+import {
+  actionForKey as mapKey,
+  nextBoard,
+  stepWidth,
+  type KeyInput,
+} from "./shortcuts";
+
+/** Default draw keys on macOS unless a test says otherwise. */
+function actionForKey(input: KeyInput, drawKeys: DrawKeys = DEFAULT_DRAW_KEYS) {
+  return mapKey(input, drawKeys, "macos");
+}
 
 function key(k: string, code: string, mods: Partial<KeyInput> = {}): KeyInput {
   return {
@@ -16,11 +31,9 @@ function key(k: string, code: string, mods: Partial<KeyInput> = {}): KeyInput {
 }
 
 describe("draw-mode keys", () => {
-  it("D deletes the selection, also through an IME", () => {
-    expect(actionForKey(key("d", "KeyD"))).toEqual({ type: "deleteSelection" });
-    expect(actionForKey(key("ㅇ", "KeyD"))).toEqual({
-      type: "deleteSelection",
-    });
+  it("D clears, also through an IME", () => {
+    expect(actionForKey(key("d", "KeyD"))).toEqual({ type: "clear" });
+    expect(actionForKey(key("ㅇ", "KeyD"))).toEqual({ type: "clear" });
   });
 
   it("maps tool letters, also through an IME or another layout", () => {
@@ -55,16 +68,103 @@ describe("draw-mode keys", () => {
     ).toEqual({ type: "redo" });
   });
 
+  it("finds undo on the physical Z key, whatever the layout or IME", () => {
+    expect(actionForKey(key("ㅋ", "KeyZ", { metaKey: true }))).toEqual({
+      type: "undo",
+    });
+    // AZERTY: the key labelled Z sits where QWERTY has W.
+    expect(actionForKey(key("z", "KeyW", { metaKey: true }))).toBeNull();
+  });
+
   it("ignores other modified keys", () => {
     expect(actionForKey(key("p", "KeyP", { metaKey: true }))).toBeNull();
     expect(actionForKey(key("π", "KeyP", { altKey: true }))).toBeNull();
+  });
+
+  it("keeps bare keys working with Shift held", () => {
+    expect(actionForKey(key("D", "KeyD", { shiftKey: true }))).toEqual({
+      type: "clear",
+    });
+    expect(actionForKey(key("{", "BracketLeft", { shiftKey: true }))).toEqual({
+      type: "width",
+      direction: -1,
+    });
+    expect(actionForKey(key("!", "Digit1", { shiftKey: true }))).toEqual({
+      type: "color",
+      index: 0,
+    });
   });
 
   it("maps clear and exit", () => {
     expect(actionForKey(key("Backspace", "Backspace"))).toEqual({
       type: "clear",
     });
+    expect(actionForKey(key("Delete", "Delete"))).toBeNull();
     expect(actionForKey(key("Escape", "Escape"))).toEqual({ type: "exit" });
+  });
+});
+
+describe("custom draw keys", () => {
+  const custom: DrawKeys = {
+    ...DEFAULT_DRAW_KEYS,
+    pen: ["Q", "Alt+P"],
+    rect: ["CmdOrCtrl+K"],
+    highlighter: ["Shift+H"],
+    fade: [],
+  };
+
+  it("uses the configured keys instead of the defaults", () => {
+    expect(actionForKey(key("q", "KeyQ"), custom)).toEqual({
+      type: "tool",
+      tool: "pen",
+    });
+    expect(actionForKey(key("p", "KeyP"), custom)).toBeNull();
+    expect(actionForKey(key("ㅂ", "KeyQ"), custom)).toEqual({
+      type: "tool",
+      tool: "pen",
+    });
+  });
+
+  it("matches modifier combinations on the physical key", () => {
+    expect(actionForKey(key("π", "KeyP", { altKey: true }), custom)).toEqual({
+      type: "tool",
+      tool: "pen",
+    });
+    expect(actionForKey(key("k", "KeyK", { metaKey: true }), custom)).toEqual({
+      type: "tool",
+      tool: "rect",
+    });
+    expect(
+      mapKey(key("k", "KeyK", { ctrlKey: true }), custom, "windows"),
+    ).toEqual({ type: "tool", tool: "rect" });
+    expect(
+      actionForKey(key("k", "KeyK", { ctrlKey: true }), custom),
+    ).toBeNull();
+  });
+
+  it("tells Shift+key apart from the bare key when both matter", () => {
+    expect(actionForKey(key("H", "KeyH", { shiftKey: true }), custom)).toEqual({
+      type: "tool",
+      tool: "highlighter",
+    });
+    expect(actionForKey(key("h", "KeyH"), custom)).toBeNull();
+  });
+
+  it("does nothing for an unbound action", () => {
+    expect(actionForKey(key("f", "KeyF"), custom)).toBeNull();
+  });
+
+  it("keeps the fixed keys whatever is configured", () => {
+    expect(actionForKey(key("Escape", "Escape"), custom)).toEqual({
+      type: "exit",
+    });
+    expect(actionForKey(key("2", "Digit2"), custom)).toEqual({
+      type: "color",
+      index: 1,
+    });
+    expect(actionForKey(key("z", "KeyZ", { metaKey: true }), custom)).toEqual({
+      type: "undo",
+    });
   });
 });
 

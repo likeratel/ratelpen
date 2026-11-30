@@ -56,9 +56,50 @@ export const shortcutsSchema = z.object({
   toggleSpotlight: z.string(),
 });
 
+/** Draw-mode actions whose keys the user can change (CONTRACT.md, Keyboard). */
+export const DRAW_KEY_ACTIONS = [
+  "pen",
+  "highlighter",
+  "line",
+  "arrow",
+  "rect",
+  "ellipse",
+  "text",
+  "eraser",
+  "thinner",
+  "thicker",
+  "fade",
+  "spotlight",
+  "board",
+  "clear",
+] as const;
+export const MAX_KEYS_PER_DRAW_ACTION = 2;
+
+const drawKeyListSchema = z
+  .array(z.string().min(1))
+  .max(MAX_KEYS_PER_DRAW_ACTION);
+
+export const drawKeysSchema = z.object({
+  pen: drawKeyListSchema,
+  highlighter: drawKeyListSchema,
+  line: drawKeyListSchema,
+  arrow: drawKeyListSchema,
+  rect: drawKeyListSchema,
+  ellipse: drawKeyListSchema,
+  text: drawKeyListSchema,
+  eraser: drawKeyListSchema,
+  thinner: drawKeyListSchema,
+  thicker: drawKeyListSchema,
+  fade: drawKeyListSchema,
+  spotlight: drawKeyListSchema,
+  board: drawKeyListSchema,
+  clear: drawKeyListSchema,
+});
+
 export const settingsSchema = z.object({
   version: z.literal(1),
   shortcuts: shortcutsSchema,
+  drawKeys: drawKeysSchema,
   palette: z.array(hexColorSchema).length(PALETTE_SIZE),
   defaultColor: hexColorSchema,
   defaultWidth: widthSchema,
@@ -107,6 +148,8 @@ export type CaptureDestination = z.infer<typeof captureDestinationSchema>;
 export type Session = z.infer<typeof sessionSchema>;
 export type SessionPatch = z.infer<typeof sessionPatchSchema>;
 export type Shortcuts = z.infer<typeof shortcutsSchema>;
+export type DrawKeyAction = (typeof DRAW_KEY_ACTIONS)[number];
+export type DrawKeys = z.infer<typeof drawKeysSchema>;
 export type Settings = z.infer<typeof settingsSchema>;
 export type Bootstrap = z.infer<typeof bootstrapSchema>;
 export type IpcError = z.infer<typeof ipcErrorSchema>;
@@ -125,6 +168,23 @@ export const DEFAULT_PALETTE: readonly string[] = [
   "#1c1c1e",
 ];
 
+export const DEFAULT_DRAW_KEYS: DrawKeys = {
+  pen: ["P"],
+  highlighter: ["H"],
+  line: ["L"],
+  arrow: ["A"],
+  rect: ["R"],
+  ellipse: ["O"],
+  text: ["T"],
+  eraser: ["E"],
+  thinner: ["BracketLeft"],
+  thicker: ["BracketRight"],
+  fade: ["F"],
+  spotlight: ["S"],
+  board: ["B"],
+  clear: ["D", "Backspace"],
+};
+
 export const DEFAULT_SETTINGS: Settings = {
   version: 1,
   shortcuts: {
@@ -132,6 +192,7 @@ export const DEFAULT_SETTINGS: Settings = {
     clearAll: "Alt+Shift+C",
     toggleSpotlight: "Alt+Shift+S",
   },
+  drawKeys: DEFAULT_DRAW_KEYS,
   palette: [...DEFAULT_PALETTE],
   defaultColor: "#ff3b30",
   defaultWidth: 4,

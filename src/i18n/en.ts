@@ -109,24 +109,35 @@ export const en = {
     "Lock the keyboard while drawing: no app switching, Mission Control or other shortcuts (macOS, needs the Accessibility permission)",
   "settings.launchAtLogin": "Open ratelpen at login",
 
-  "settings.keys": "Drawing shortcuts",
-  "settings.keysHint": "These work while draw mode is on and can't be changed.",
+  "settings.keys": "Drawing keys",
+  "settings.keysHint":
+    "These work while draw mode is on. Click a field and press a key, with or without modifiers. Each action can have two keys.",
+  "settings.keys.fixed": "Fixed keys",
   "settings.keys.action": "Action",
   "settings.keys.key": "Key",
-  "settings.keys.tools":
-    "Pen, highlighter, line, arrow, rectangle, ellipse, text, eraser",
   "settings.keys.colors": "Palette colour",
-  "settings.keys.width": "Thinner / thicker",
   "settings.keys.fade": "Fading ink",
   "settings.keys.spotlight": "Spotlight",
   "settings.keys.board": "Cycle board (off, white, black)",
   "settings.keys.undo": "Undo",
   "settings.keys.redo": "Redo",
   "settings.keys.select": "Select, or drag to move (Shift adds)",
-  "settings.keys.deleteSelected": "Delete the selection",
-  "settings.keys.clear": "Clear this screen",
+  "settings.keys.clear": "Delete the selection, or clear this screen",
   "settings.keys.exit": "Leave draw mode",
   "settings.keys.constrain": "45° lines, squares and circles (while dragging)",
+
+  "settings.drawKeys.slot": "{action}, key {index}",
+  "settings.drawKeys.none": "None",
+  "settings.drawKeys.remove": "Remove {name}",
+  "settings.drawKeys.reset": "Reset drawing keys to defaults",
+  "settings.drawKeys.reservedKey":
+    "That key is fixed: Esc, Space, 1–8 and undo/redo can't be reassigned.",
+  "settings.drawKeys.reserved":
+    "Esc, Space, 1–8 and undo/redo can't be used as drawing keys.",
+  "settings.drawKeys.duplicate": "Each drawing key can be used only once.",
+  "settings.drawKeys.global":
+    "A drawing key is the same as a global shortcut. Choose a different one.",
+  "settings.drawKeys.invalid": "A drawing key is not valid.",
 
   "validation.range": "Enter a whole number from {min} to {max}.",
   "validation.color": "Use a colour like #ff3b30.",
