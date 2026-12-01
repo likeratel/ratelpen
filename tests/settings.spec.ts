@@ -149,3 +149,28 @@ test("chooses what leaving draw mode does to the drawings", async ({
   );
   expect(saved).toBe("keep");
 });
+
+test("lists the select tool with V and the selection keys", async ({
+  page,
+}) => {
+  await expect(page.getByLabel("Select, key 1", { exact: true })).toHaveValue(
+    "V",
+  );
+  const fixed = page.locator(".key-table");
+  await expect(fixed).toContainText("Copy the selection");
+  await expect(fixed).toContainText("Paste (on this screen)");
+  await expect(fixed).toContainText("Nudge the selection 1 px (Shift: 10 px)");
+});
+
+test("refuses an arrow key or the copy key as a drawing key", async ({
+  page,
+}) => {
+  const field = page.getByLabel("Pen, key 2", { exact: true });
+  await field.click();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByRole("alert")).toContainText("That key is fixed");
+  await expect(field).toHaveValue("");
+  await field.click();
+  await page.keyboard.press("ControlOrMeta+c");
+  await expect(field).toHaveValue("");
+});

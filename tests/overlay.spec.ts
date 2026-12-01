@@ -656,3 +656,261 @@ test("says so when the keyboard lock needs a permission", async ({ page }) => {
   );
   await expect(page.getByRole("alert")).toContainText("Accessibility");
 });
+
+/** Alpha of one pixel on the live layer (selection frame, hover outline). */
+async function liveAlphaAt(page: Page, x: number, y: number): Promise<number> {
+  return page.getByTestId("input-canvas").evaluate(
+    (node, point) => {
+      const canvas = node as HTMLCanvasElement;
+      const ratio = canvas.width / canvas.clientWidth;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("No 2D context");
+      return ctx.getImageData(
+        Math.round(point.x * ratio),
+        Math.round(point.y * ratio),
+        1,
+        1,
+      ).data[3];
+    },
+    { x, y },
+  );
+}
+
+async function pickSelectTool(page: Page): Promise<void> {
+  await page.keyboard.press("v");
+  await expect(page.getByRole("button", { name: "Select" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+}
+
+/** A diagonal stroke whose selection box has empty space inside. */
+async function drawDiagonal(page: Page): Promise<void> {
+  await drag(page, { x: 200, y: 200 }, { x: 400, y: 300 });
+  await expect.poll(() => inkAlphaAt(page, 300, 250)).toBeGreaterThan(0);
+}
+
+test("the select tool (V) selects with a click, without Space", async ({
+  page,
+}) => {
+  await drag(page, { x: 200, y: 200 }, { x: 500, y: 200 });
+  await drag(page, { x: 200, y: 400 }, { x: 500, y: 400 });
+  await pickSelectTool(page);
+  await expect(page.getByTestId("input-canvas")).toHaveCSS("cursor", "default");
+
+  await page.mouse.click(350, 200);
+  await page.keyboard.press("Backspace");
+
+  await expect.poll(() => inkAlphaAt(page, 350, 200)).toBe(0);
+  expect(await inkAlphaAt(page, 350, 400)).toBeGreaterThan(0);
+});
+
+test("dragging inside the selection box moves it, also with the pen", async ({
+  page,
+}) => {
+  await drawDiagonal(page);
+  await page.keyboard.down("Space");
+  await page.mouse.click(300, 250);
+  await page.keyboard.up("Space");
+
+  // Back in the pen tool, the box is a handle: move cursor inside it.
+  const input = page.getByTestId("input-canvas");
+  await page.mouse.move(220, 290);
+  await expect(input).toHaveCSS("cursor", "move");
+  await page.mouse.move(406, 306);
+  await expect(input).toHaveCSS("cursor", "nwse-resize");
+  await page.mouse.move(600, 600);
+  await expect(input).toHaveCSS("cursor", "crosshair");
+
+  // (220, 290) is inside the box but nowhere near the stroke.
+  await drag(page, { x: 220, y: 290 }, { x: 220, y: 390 });
+  await expect.poll(() => inkAlphaAt(page, 300, 350)).toBeGreaterThan(0);
+  expect(await inkAlphaAt(page, 300, 250)).toBe(0);
+  // Nothing was drawn along the drag.
+  expect(await inkAlphaAt(page, 220, 340)).toBe(0);
+
+  // Outside the box the pen draws again and the selection is gone.
+  await drag(page, { x: 600, y: 600 }, { x: 700, y: 600 });
+  await expect.poll(() => inkAlphaAt(page, 650, 600)).toBeGreaterThan(0);
+  await page.keyboard.press("Backspace");
+  await expectNoInk(page);
+});
+
+test("dragging a corner of the box resizes the selection", async ({ page }) => {
+  await page.keyboard.press("r");
+  await drag(page, { x: 300, y: 200 }, { x: 400, y: 300 });
+  await expect.poll(() => inkAlphaAt(page, 400, 250)).toBeGreaterThan(0);
+  await pickSelectTool(page);
+  await page.mouse.click(300, 250);
+
+  // Width 4: the box is 6 px outside the rectangle, its corner at (406, 306).
+  await drag(page, { x: 406, y: 306 }, { x: 506, y: 406 });
+
+  // Twice the size around the top-left corner: 300..500 × 200..400.
+  await expect.poll(() => inkAlphaAt(page, 500, 300)).toBeGreaterThan(0);
+  expect(await inkAlphaAt(page, 400, 400)).toBeGreaterThan(0);
+  expect(await inkAlphaAt(page, 300, 250)).toBeGreaterThan(0);
+  expect(await inkAlphaAt(page, 400, 250)).toBe(0);
+
+  // One resize is one undo step.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => inkAlphaAt(page, 400, 250)).toBeGreaterThan(0);
+  expect(await inkAlphaAt(page, 500, 300)).toBe(0);
+});
+
+test("Alt+drag on the selection leaves a copy", async ({ page }) => {
+  await drawDiagonal(page);
+  await pickSelectTool(page);
+  await page.mouse.click(300, 250);
+
+  await page.keyboard.down("Alt");
+  await drag(page, { x: 220, y: 290 }, { x: 220, y: 390 });
+  await page.keyboard.up("Alt");
+
+  await expect.poll(() => inkAlphaAt(page, 300, 350)).toBeGreaterThan(0);
+  expect(await inkAlphaAt(page, 300, 250)).toBeGreaterThan(0);
+
+  // The copy is selected now: Backspace removes only the copy.
+  await page.keyboard.press("Backspace");
+  await expect.poll(() => inkAlphaAt(page, 300, 350)).toBe(0);
+  expect(await inkAlphaAt(page, 300, 250)).toBeGreaterThan(0);
+});
+
+test("copy and paste puts offset copies on screen", async ({ page }) => {
+  await drag(page, { x: 200, y: 200 }, { x: 500, y: 200 });
+  await pickSelectTool(page);
+  await page.mouse.click(350, 200);
+
+  await page.keyboard.press("ControlOrMeta+c");
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect.poll(() => inkAlphaAt(page, 350, 216)).toBeGreaterThan(0);
+  expect(await inkAlphaAt(page, 350, 200)).toBeGreaterThan(0);
+
+  // A second paste cascades by another 16 px.
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect.poll(() => inkAlphaAt(page, 350, 232)).toBeGreaterThan(0);
+
+  // Each paste is one undo step.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => inkAlphaAt(page, 350, 232)).toBe(0);
+  expect(await inkAlphaAt(page, 350, 216)).toBeGreaterThan(0);
+});
+
+test("cut removes the selection and paste brings it back offset", async ({
+  page,
+}) => {
+  await drag(page, { x: 200, y: 200 }, { x: 500, y: 200 });
+  await drag(page, { x: 200, y: 400 }, { x: 500, y: 400 });
+  await pickSelectTool(page);
+  await page.mouse.click(350, 200);
+
+  await page.keyboard.press("ControlOrMeta+x");
+  await expect.poll(() => inkAlphaAt(page, 350, 200)).toBe(0);
+  expect(await inkAlphaAt(page, 350, 400)).toBeGreaterThan(0);
+
+  await page.keyboard.press("ControlOrMeta+v");
+  await expect.poll(() => inkAlphaAt(page, 350, 216)).toBeGreaterThan(0);
+});
+
+test("select all and Backspace clear the screen in one undo step", async ({
+  page,
+}) => {
+  await drag(page, { x: 200, y: 200 }, { x: 500, y: 200 });
+  await drag(page, { x: 200, y: 400 }, { x: 500, y: 400 });
+
+  await page.keyboard.press("ControlOrMeta+a");
+  // Both strokes are framed on the live layer.
+  await expect.poll(() => liveAlphaAt(page, 350, 194)).toBeGreaterThan(0);
+  await page.keyboard.press("Backspace");
+  await expectNoInk(page);
+
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => inkAlphaAt(page, 350, 200)).toBeGreaterThan(0);
+  expect(await inkAlphaAt(page, 350, 400)).toBeGreaterThan(0);
+});
+
+test("arrow keys nudge the selection, and quick nudges undo together", async ({
+  page,
+}) => {
+  await drag(page, { x: 200, y: 200 }, { x: 500, y: 200 });
+  await page.keyboard.down("Space");
+  await page.mouse.click(350, 200);
+  await page.keyboard.up("Space");
+
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Shift+ArrowDown");
+
+  // 13 px down: the 4 px line now covers 211..215.
+  await expect.poll(() => inkAlphaAt(page, 350, 213)).toBeGreaterThan(0);
+  expect(await inkAlphaAt(page, 350, 200)).toBe(0);
+
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => inkAlphaAt(page, 350, 200)).toBeGreaterThan(0);
+  expect(await inkAlphaAt(page, 350, 213)).toBe(0);
+});
+
+test("hovering a shape in select mode highlights it", async ({ page }) => {
+  await drag(page, { x: 200, y: 200 }, { x: 500, y: 200 });
+  const input = page.getByTestId("input-canvas");
+
+  // With the pen nothing is highlighted.
+  await page.mouse.move(350, 200);
+  await expect(input).toHaveAttribute("data-hover", "");
+
+  await pickSelectTool(page);
+  await page.mouse.move(351, 201);
+  await expect(input).toHaveAttribute("data-hover", "shape");
+  // The outline sits 4 px outside the ink (198..202).
+  await expect.poll(() => liveAlphaAt(page, 350, 194)).toBeGreaterThan(0);
+
+  await page.mouse.move(350, 600);
+  await expect(input).toHaveAttribute("data-hover", "");
+  await expect.poll(() => liveAlphaAt(page, 350, 194)).toBe(0);
+});
+
+test("a tiny stroke and a short line can still be dragged after selecting", async ({
+  page,
+}) => {
+  // The shortest stroke a drag makes (a tap leaves no ink): 7 px, in a box
+  // about 19 × 12 px, all within the handles' reach; the middle still moves.
+  await drag(page, { x: 300, y: 300 }, { x: 307, y: 300 }, 2);
+  await expect.poll(() => inkAlphaAt(page, 303, 300)).toBeGreaterThan(0);
+  await page.keyboard.down("Space");
+  await page.mouse.click(303, 300);
+  await page.keyboard.up("Space");
+  await drag(page, { x: 303, y: 300 }, { x: 403, y: 300 });
+  await expect.poll(() => inkAlphaAt(page, 403, 300)).toBeGreaterThan(0);
+  expect(await inkAlphaAt(page, 303, 300)).toBe(0);
+  await page.keyboard.press("Escape");
+
+  // A 16 px line.
+  await page.keyboard.press("l");
+  await drag(page, { x: 500, y: 300 }, { x: 516, y: 300 });
+  await expect.poll(() => inkAlphaAt(page, 508, 300)).toBeGreaterThan(0);
+  await pickSelectTool(page);
+  await page.mouse.click(508, 300);
+  await expect(page.getByTestId("input-canvas")).toHaveAttribute(
+    "data-hover",
+    "move",
+  );
+  await drag(page, { x: 508, y: 300 }, { x: 508, y: 400 });
+  await expect.poll(() => inkAlphaAt(page, 508, 400)).toBeGreaterThan(0);
+  expect(await inkAlphaAt(page, 508, 300)).toBe(0);
+  expect(await inkAlphaAt(page, 516, 400)).toBeGreaterThan(0);
+});
+
+test("a jittery Alt+click on the selection does not duplicate it", async ({
+  page,
+}) => {
+  await drawDiagonal(page);
+  await pickSelectTool(page);
+  await page.mouse.click(300, 250);
+  await page.keyboard.down("Alt");
+  await drag(page, { x: 220, y: 290 }, { x: 221, y: 291 }, 2);
+  await page.keyboard.up("Alt");
+  // Nothing new to undo: one undo removes the stroke itself.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expectNoInk(page);
+});

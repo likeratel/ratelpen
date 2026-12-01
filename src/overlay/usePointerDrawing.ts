@@ -22,10 +22,15 @@ export function usePointerDrawing(
 
   // The window turns click-through when draw mode ends, so the pointerup of
   // a drag in progress may never arrive.
-  const { active } = options;
+  const { active, selecting, selection, shapes } = options;
   useEffect(() => {
     if (!active) gesturesRef.current?.abort();
   }, [active]);
+
+  // What the pointer hovers depends on these as much as on where it is.
+  useEffect(() => {
+    gesturesRef.current?.refreshHover();
+  }, [active, selecting, selection, shapes]);
 
   useEffect(() => {
     const element = target.current;
@@ -40,6 +45,7 @@ export function usePointerDrawing(
     element.addEventListener("pointercancel", gestures.cancel);
     element.addEventListener("lostpointercapture", onLostCapture);
     element.addEventListener("dblclick", gestures.doubleClick);
+    element.addEventListener("pointerleave", gestures.leave);
     window.addEventListener("keydown", gestures.shiftChanged);
     window.addEventListener("keyup", gestures.shiftChanged);
     return () => {
@@ -47,6 +53,7 @@ export function usePointerDrawing(
       gesturesRef.current = null;
       element.removeEventListener("lostpointercapture", onLostCapture);
       element.removeEventListener("dblclick", gestures.doubleClick);
+      element.removeEventListener("pointerleave", gestures.leave);
       element.removeEventListener("pointerdown", gestures.begin);
       element.removeEventListener(moveEvent, gestures.move);
       element.removeEventListener("pointerup", gestures.up);

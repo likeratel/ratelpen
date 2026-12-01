@@ -49,12 +49,13 @@ These work in any app and can be changed in Settings.
 
 ### While drawing
 
-These work only in draw mode. The keys for tools, width, fading ink, spotlight, board and clearing are defaults and can be changed in Settings; `Esc`, `Space`, `Shift`, `1`–`8` and undo/redo are fixed. All of these keys, undo/redo included, go by their position on the keyboard: they work the same with a Korean or other non-Latin input source selected, and on other Latin layouts such as AZERTY or Dvorak they are at their QWERTY positions.
+These work only in draw mode. The keys for tools, width, fading ink, spotlight, board and clearing are defaults and can be changed in Settings; `Esc`, `Space`, `Shift`, `1`–`8`, the arrow keys, undo/redo and copy, cut, paste and select all are fixed. All of these keys, undo/redo included, go by their position on the keyboard: they work the same with a Korean or other non-Latin input source selected, and on other Latin layouts such as AZERTY or Dvorak they are at their QWERTY positions.
 
 **Tools**
 
 | Key | Tool |
 | --- | --- |
+| `V` | Select (click or drag to select; move and resize the selection) |
 | `P` | Pen |
 | `H` | Highlighter |
 | `L` | Line |
@@ -77,10 +78,18 @@ These work only in draw mode. The keys for tools, width, fading ink, spotlight, 
 
 | Key | Action |
 | --- | --- |
-| hold `Space` + click | Select a shape (`Shift` adds or removes one) |
-| hold `Space` + drag a shape | Move the selection |
-| hold `Space` + drag on empty space | Select everything the rectangle touches |
-| hold `Space` + double-click a text | Edit that text |
+| click (select tool, or hold `Space` in any tool) | Select a shape (`Shift` adds or removes one) |
+| drag a shape (select tool, or hold `Space`) | Move it (selecting it first) |
+| drag on empty space (select tool, or hold `Space`) | Select everything the rectangle touches |
+| drag inside the selection's box (any tool) | Move the selection |
+| drag a corner of the box (any tool) | Resize the selection (`Shift` keeps proportions) |
+| hold `Option` / `Alt` + drag inside the box | Duplicate the selection |
+| `←` `↑` `→` `↓` | Nudge the selection 1 px (`Shift`: 10 px) |
+| `Cmd+C` / `Ctrl+C` | Copy the selection |
+| `Cmd+X` / `Ctrl+X` | Cut the selection |
+| `Cmd+V` / `Ctrl+V` | Paste, 16 px from the last copy or paste |
+| `Cmd+A` / `Ctrl+A` | Select everything on this screen |
+| double-click a text (select tool, or hold `Space`) | Edit that text |
 | `Backspace` | Delete the selection, or clear this screen when nothing is selected |
 | `Cmd+Z` / `Ctrl+Z` | Undo |
 | `Shift+Cmd+Z` / `Shift+Ctrl+Z` | Redo |
@@ -101,9 +110,10 @@ These work only in draw mode. The keys for tools, width, fading ink, spotlight, 
 - **Pen and highlighter.** The pen follows pressure from a pen tablet; the highlighter is wide and see-through.
 - **Shapes.** Line, arrow, rectangle, ellipse.
 - **Eraser and scissors.** The eraser rubs out just the ink it passes over and leaves the rest as separate pieces; lines and shapes it cuts become freely movable pieces too, and text is left alone. Its size follows the width (`[` / `]`): `3 × width + 12` px across, between 16 and 96 px. The scissors delete every stroke, shape or text they touch, whole. Each drag is one undo step.
-- **Text.** Click where the text should go and type. `Enter` places it, `Shift+Enter` starts a new line, `Esc` cancels. To change a text later, click it with the text tool, or hold `Space` and double-click it from any tool.
-- **Select, move, delete.** Hold `Space` and click a stroke, shape or text to select it; a dashed frame marks it. Keep `Space` held and drag to move it, or press `Backspace` to delete it. Moving and deleting are each one undo step.
-- **Several displays.** Each display gets its own drawing. Undo and `Backspace` act on the display that has keyboard focus.
+- **Text.** Click where the text should go and type. `Enter` places it, `Shift+Enter` starts a new line, `Esc` cancels. To change a text later, click it with the text tool, or double-click it with the select tool (or while holding `Space` in any tool).
+- **Select, move, resize, delete.** With the select tool (`V`), or while holding `Space` in any tool, click a stroke, shape or text to select it, or drag over empty space to select what the rectangle touches. Pointing at a shape outlines the one a click would pick. A dashed box with a handle on each corner frames the selection, and it works in every tool, without `Space`: drag inside it (also on empty space) to move the selection, drag a corner to resize it around the opposite corner (`Shift` keeps the proportions; dragging past the opposite corner mirrors it), or hold `Option`/`Alt` while dragging to leave a copy. Resizing scales the shapes but not their stroke width; text grows by the geometric mean of the two directions and is never mirrored. Pressing outside the box drops the selection and the tool works as usual. Arrow keys nudge it by 1 px (`Shift`: 10 px), `Backspace` deletes it. Each move, resize, duplicate, paste or delete is one undo step; nudges less than a second apart are one step together.
+- **Copy and paste.** `Cmd+C`/`Ctrl+C` copies the selection, `Cmd+X`/`Ctrl+X` cuts it, and `Cmd+V`/`Ctrl+V` pastes the copies 16 px right of and below the last copy or paste (pasting again cascades) and selects them. `Cmd+A`/`Ctrl+A` selects everything on the screen. The copies stay inside ratelpen, in memory, and only on the display they were copied on; the system clipboard is not used. Pasted fading ink starts its fade again.
+- **Several displays.** Each display gets its own drawing and its own copy-and-paste clipboard. Undo, `Backspace` and the selection keys act on the display that has keyboard focus.
 
 ### Colour
 
@@ -129,7 +139,8 @@ These work only in draw mode. The keys for tools, width, fading ink, spotlight, 
 Open **Settings…** from the menu bar icon or the gear on the toolbar.
 
 - Global shortcuts: click a field and press the new combination. The ✕ button turns a shortcut off.
-- Drawing keys: up to two keys per action, with or without modifiers (`Alt+P`, `Shift+P`, `Cmd+K`). The ✕ button removes a key, and **Reset drawing keys to defaults** brings back the keys listed above. `Esc`, `Space`, `1`–`8`, undo/redo and the global shortcuts can't be used.
+- Drawing keys: up to two keys per action, with or without modifiers (`Alt+P`, `Shift+P`, `Cmd+K`). The ✕ button removes a key, and **Reset drawing keys to defaults** brings back the keys listed above. `Esc`, `Space`, `1`–`8`, the arrow keys (also with `Shift`), undo/redo, `Cmd`/`Ctrl` + `C`, `X`, `V`, `A` and the global shortcuts can't be used.
+  Coming from 0.3.0 or earlier: the select tool gets `V` unless one of your keys already uses it, and drawing keys that are now fixed (arrow keys, `Cmd`/`Ctrl` + `C`, `X`, `V`, `A`) are removed; your other keys stay.
   Coming from 0.2.0: if your clear keys were still `D` and `Backspace`, `D` now picks the scissors and `Backspace` alone clears; otherwise your keys stay and the scissors get `D` when it is free.
 - The eight palette colours, the default colour and width. The default colour applies until a tool has a colour of its own.
 - How long fading ink stays, and whether it is on by default.

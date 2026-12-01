@@ -7,14 +7,38 @@ export type UiAction =
   | { type: "capture"; destination: CaptureDestination }
   | { type: "openSettings" };
 
+export interface CommandShortcuts {
+  readonly undo: string;
+  readonly redo: string;
+  readonly copy: string;
+  readonly cut: string;
+  readonly paste: string;
+  readonly selectAll: string;
+  /** Alt+drag on the selection. */
+  readonly duplicate: string;
+}
+
 /** Shortcut labels for commands with modifiers, per platform. */
-export function commandShortcuts(platform: Platform): {
-  undo: string;
-  redo: string;
-} {
+export function commandShortcuts(platform: Platform): CommandShortcuts {
   return platform === "macos"
-    ? { undo: "⌘Z", redo: "⇧⌘Z" }
-    : { undo: "Ctrl+Z", redo: "Ctrl+Shift+Z" };
+    ? {
+        undo: "⌘Z",
+        redo: "⇧⌘Z",
+        copy: "⌘C",
+        cut: "⌘X",
+        paste: "⌘V",
+        selectAll: "⌘A",
+        duplicate: "⌥",
+      }
+    : {
+        undo: "Ctrl+Z",
+        redo: "Ctrl+Shift+Z",
+        copy: "Ctrl+C",
+        cut: "Ctrl+X",
+        paste: "Ctrl+V",
+        selectAll: "Ctrl+A",
+        duplicate: "Alt",
+      };
 }
 
 /** Label of the fixed key that leaves draw mode. */

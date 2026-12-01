@@ -4,6 +4,7 @@ import { z } from "zod";
 // bridge is parsed with these before the UI uses it.
 
 export const TOOLS = [
+  "select",
   "pen",
   "highlighter",
   "line",
@@ -62,6 +63,7 @@ export const shortcutsSchema = z.object({
 
 /** Draw-mode actions whose keys the user can change (CONTRACT.md, Keyboard). */
 export const DRAW_KEY_ACTIONS = [
+  "select",
   "pen",
   "highlighter",
   "line",
@@ -85,6 +87,7 @@ const drawKeyListSchema = z
   .max(MAX_KEYS_PER_DRAW_ACTION);
 
 export const drawKeysSchema = z.object({
+  select: drawKeyListSchema,
   pen: drawKeyListSchema,
   highlighter: drawKeyListSchema,
   line: drawKeyListSchema,
@@ -176,6 +179,7 @@ export const DEFAULT_PALETTE: readonly string[] = [
 ];
 
 export const DEFAULT_DRAW_KEYS: DrawKeys = {
+  select: ["V"],
   pen: ["P"],
   highlighter: ["H"],
   line: ["L"],

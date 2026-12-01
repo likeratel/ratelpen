@@ -25,7 +25,12 @@ export type OverlayAction =
   | { type: "undo" }
   | { type: "redo" }
   | { type: "clear" }
-  | { type: "exit" };
+  | { type: "exit" }
+  | { type: "copy" }
+  | { type: "cut" }
+  | { type: "paste" }
+  | { type: "selectAll" }
+  | { type: "nudge"; dx: number; dy: number };
 
 export interface KeyInput {
   readonly key: string;
@@ -63,6 +68,7 @@ function digitOf(input: KeyInput): number | null {
 
 /** Overlay action for each configurable draw-mode key. */
 export const DRAW_KEY_ACTION: Readonly<Record<DrawKeyAction, OverlayAction>> = {
+  select: { type: "tool", tool: "select" },
   pen: { type: "tool", tool: "pen" },
   highlighter: { type: "tool", tool: "highlighter" },
   line: { type: "tool", tool: "line" },
@@ -80,18 +86,51 @@ export const DRAW_KEY_ACTION: Readonly<Record<DrawKeyAction, OverlayAction>> = {
   clear: { type: "clear" },
 };
 
+/** Pixels an arrow key moves the selection, and with Shift held. */
+export const NUDGE_STEP = 1;
+export const NUDGE_STEP_LARGE = 10;
+
+const ARROW_DIRECTIONS: Readonly<Record<string, readonly [number, number]>> = {
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+};
+
+/** Cmd/Ctrl + C, X, V, A (without Shift or Alt), by physical key. */
+const CLIPBOARD_ACTIONS: Readonly<Record<string, OverlayAction>> = {
+  KeyC: { type: "copy" },
+  KeyX: { type: "cut" },
+  KeyV: { type: "paste" },
+  KeyA: { type: "selectAll" },
+};
+
+function commandAction(input: KeyInput): OverlayAction | null {
+  if (input.altKey) return null;
+  if (input.code === "KeyZ")
+    return input.shiftKey ? { type: "redo" } : { type: "undo" };
+  if (input.shiftKey) return null;
+  return CLIPBOARD_ACTIONS[input.code] ?? null;
+}
+
+function nudgeAction(input: KeyInput): OverlayAction | null {
+  const direction = ARROW_DIRECTIONS[input.code] ?? ARROW_DIRECTIONS[input.key];
+  if (!direction) return null;
+  const step = input.shiftKey ? NUDGE_STEP_LARGE : NUDGE_STEP;
+  return { type: "nudge", dx: direction[0] * step, dy: direction[1] * step };
+}
+
 /**
- * Keys that never change: Esc, Cmd/Ctrl+Z (+Shift) and the palette digits.
- * Z is the physical key, like the draw keys and the reserved-key rules.
+ * Keys that never change: Esc, Cmd/Ctrl+Z (+Shift), Cmd/Ctrl+C/X/V/A, the
+ * arrow keys (+Shift) and the palette digits. Letters are physical keys, like
+ * the draw keys and the reserved-key rules (`isReservedDrawKey`).
  */
 function fixedAction(input: KeyInput): OverlayAction | null {
-  const command = input.metaKey || input.ctrlKey;
-  if (command) {
-    if (input.code !== "KeyZ" || input.altKey) return null;
-    return input.shiftKey ? { type: "redo" } : { type: "undo" };
-  }
+  if (input.metaKey || input.ctrlKey) return commandAction(input);
   if (input.altKey) return null;
   if (input.key === "Escape") return { type: "exit" };
+  const nudge = nudgeAction(input);
+  if (nudge) return nudge;
   const digit = digitOf(input);
   if (digit !== null && digit >= 1 && digit <= PALETTE_SIZE)
     return { type: "color", index: digit - 1 };

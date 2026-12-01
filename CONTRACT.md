@@ -18,7 +18,7 @@ Each overlay keeps its own drawing. Session state (tool, colour, …) is shared 
 ## Types
 
 ```ts
-type Tool = "pen" | "highlighter" | "line" | "arrow" | "rect" | "ellipse" | "text" | "eraser" | "scissors";
+type Tool = "select" | "pen" | "highlighter" | "line" | "arrow" | "rect" | "ellipse" | "text" | "eraser" | "scissors";
 type Board = "none" | "white" | "black";
 type SpotlightStyle = "halo" | "focus";
 type ExitDrawings = "clear" | "hide" | "keep";
@@ -56,6 +56,7 @@ interface Settings {           // persisted as settings.json in the app config d
 // Draw-mode keys, 0..=2 accelerators per action (same format as `shortcuts`, but a bare key such as
 // "P", "Backspace" or "BracketLeft" is allowed). An empty list leaves the action unbound.
 interface DrawKeys {
+  select: string[];
   pen: string[]; highlighter: string[]; line: string[]; arrow: string[];
   rect: string[]; ellipse: string[]; text: string[]; eraser: string[]; scissors: string[];
   thinner: string[]; thicker: string[]; fade: string[]; spotlight: string[];
@@ -74,7 +75,7 @@ interface IpcError { code: string; message: string; }   // rejected value of eve
 ```
 
 `width`, `defaultWidth`, `fadeSeconds` and `spotlightRadius` are integers. Unknown fields in a session
-patch, in `Settings` or in `drawKeys` are rejected; `drawKeys` must list all 15 actions.
+patch, in `Settings` or in `drawKeys` are rejected; `drawKeys` must list all 16 actions.
 
 Draw keys are stored in canonical form, exactly as the settings window records them: modifiers only
 from `CmdOrCtrl`, `Ctrl`, `Super`, `Alt`, `Shift`, in that order and each at most once, then one key
@@ -86,15 +87,17 @@ Backquote Comma Period Slash`. So `"Alt+Shift+P"` and `"BracketLeft"` are valid,
 `drawKeys` is rejected with `invalid_settings` when an action has more than two keys, a key is not in
 canonical form or not a valid accelerator, a key is reserved, the same key appears twice (also
 across actions; compared as parsed shortcuts), or a key equals a non-empty global shortcut.
-Reserved: `Escape` and `Space` with any modifiers, `1`–`8` alone or with `Shift`, and `Z` with
-Cmd/Ctrl/Super but without `Alt` (undo/redo).
+Reserved: `Escape` and `Space` with any modifiers, `1`–`8` alone or with `Shift`, `Z` with
+Cmd/Ctrl/Super but without `Alt` (undo/redo), `C`, `X`, `V` and `A` with Cmd/Ctrl/Super but
+without `Alt` and without `Shift` (copy, cut, paste, select all), and `Up`, `Down`, `Left`, `Right`
+alone or with `Shift` (nudge).
 
 Error codes: `invalid_session`, `invalid_settings` (also malformed or duplicate shortcuts),
 `invalid_argument`, `shortcut_unavailable`, `settings_save_failed`, `autostart_failed`,
 `capture_permission`, `capture_failed`, `window_failed`.
 
 Default palette: `#ff3b30 #ff9500 #ffd60a #34c759 #0a84ff #bf5af2 #ffffff #1c1c1e`.
-Default draw keys: pen `P`, highlighter `H`, line `L`, arrow `A`, rect `R`, ellipse `O`, text `T`,
+Default draw keys: select `V`, pen `P`, highlighter `H`, line `L`, arrow `A`, rect `R`, ellipse `O`, text `T`,
 eraser `E`, scissors `D`, thinner `BracketLeft`, thicker `BracketRight`, fade `F`, spotlight `S`,
 board `B`, clear `Backspace`.
 
@@ -107,13 +110,20 @@ The core migrates `settings.json` before parsing it; a migrated file is never re
 
 - `clearOnExit` (0.1.0 to 0.3.0) becomes `exitDrawings`: `true` → `"hide"`, `false` → `"keep"`. A file
   with neither gets `"hide"`.
+- draw keys that became reserved after 0.3.0 (Cmd/Ctrl/Super + `C`, `X`, `V`, `A` without `Alt` and
+  `Shift`; the arrow keys alone or with `Shift`) are removed from every action; the rest of the file
+  is kept. Keys that were already reserved before are left for validation to reject.
 - no `drawKeys` (0.1.0): the default draw keys.
 - `drawKeys` without `scissors` (0.2.0): if `clear` is exactly `["D", "Backspace"]` (the 0.2.0
   default) it becomes `["Backspace"]` and `scissors` gets `["D"]`. Otherwise `scissors` gets `["D"]`
   when no other draw key and no global shortcut is `D`, and `[]` when one is.
+- `drawKeys` without `select` (0.3.0 and earlier): `select` gets `["V"]` when no other draw key and
+  no global shortcut is `V` (compared as parsed shortcuts, so `Alt+V` does not count), and `[]` when
+  one is.
 
-The migrated settings are written back the next time settings are saved. Over IPC, `scissors` is
-required like every other action. Over IPC `clearOnExit` is an unknown field and is rejected.
+The migrated settings are written back the next time settings are saved. Over IPC, `scissors` and `select` are
+required like every other action, and so is `exitDrawings`. Over IPC `clearOnExit` is an unknown field
+and is rejected.
 
 ## Commands (UI → core)
 
@@ -138,8 +148,11 @@ required like every other action. Over IPC `clearOnExit` is an unknown field and
 
 ## Keyboard (handled by the focused overlay while draw mode is on)
 
-Fixed: `1`–`8` palette colour, `Cmd/Ctrl+Z` undo, `Shift+Cmd/Ctrl+Z` redo, `Esc` leave draw mode.
-Configurable through `settings.drawKeys` (defaults): `P` pen, `H` highlighter, `L` line, `A` arrow,
+Fixed: `1`–`8` palette colour, `Cmd/Ctrl+Z` undo, `Shift+Cmd/Ctrl+Z` redo, `Cmd/Ctrl+C` copy,
+`Cmd/Ctrl+X` cut, `Cmd/Ctrl+V` paste, `Cmd/Ctrl+A` select all (each without `Shift` or `Alt`), the
+arrow keys nudge the selection 1 px (with `Shift` 10 px; without a selection they do nothing),
+`Esc` leave draw mode.
+Configurable through `settings.drawKeys` (defaults): `V` select, `P` pen, `H` highlighter, `L` line, `A` arrow,
 `R` rectangle, `O` ellipse, `T` text, `E` eraser, `D` scissors, `[` / `]` thinner / thicker,
 `F` fading ink, `S` spotlight, `B` cycle board, `Backspace` clear this screen (the `clear` action).
 `Delete` is not bound by default.
@@ -150,14 +163,55 @@ canonical accelerator and looks it up in `drawKeys`. A
 key bound without modifiers also fires with only `Shift` held, unless `Shift`+that key is bound itself.
 Global shortcuts the overlay recognises itself (see Interaction lock) take precedence. In Settings, a
 plain `Tab` or `Shift+Tab` moves focus between fields and so cannot be recorded as a draw key.
-Holding `Space` turns the pointer into a selection tool: click selects a shape (`Shift` toggles one),
-dragging a shape moves the selection, dragging over empty space selects what the rectangle touches.
-With a selection, the `clear` keys (`Backspace` by default) delete it and `Esc` drops it instead of leaving draw mode.
+The fixed keys are checked before `drawKeys`, so a stray stored binding cannot override them.
+With a selection, the `clear` keys (`Backspace` by default) delete it and `Esc` drops it instead of
+leaving draw mode. Selection behaviour is described under Selection.
 Holding `Shift` while dragging constrains lines to 45° steps and rectangles/ellipses to squares/circles.
 
-Double-clicking a text while `Space` is held, or clicking it with the text tool, opens it for editing.
+Double-clicking a text in select mode (see Selection), or clicking it with the text tool, opens it for
+editing.
 While `session.spotlight` is on, the overlay draws nothing and shows no tool as selected; choosing a
 tool sends `{ tool, spotlight: false }`.
+
+## Selection
+
+UI-only; the core just stores the tool. **Select mode** is the `select` tool, or any tool while `Space`
+is held (`Space` is a temporary switch). In select mode a click picks a shape (`Shift` toggles one),
+dragging a shape selects and moves it, and dragging over empty space selects what the rectangle
+touches. Hovering a shape in select mode outlines the shape a click would pick (not while the pointer
+is over the selection box, and not for shapes already selected).
+
+The selection is framed by one dashed box (the selected ink's bounds plus 4 px) with a handle on each
+corner. The box is the selection's handle **in every tool**, no `Space` needed:
+
+- Pressing inside the box (on ink or on empty space) starts a move. The pointer must travel 3 px
+  before a move, a copy or a resize takes effect; a shorter press is a click, which changes
+  nothing, except in select mode, where clicking a shape inside the box selects just that shape.
+- Pressing on a corner handle resizes. A handle's hit area reaches 10 px out from the corner but
+  into the box at most a quarter of the box's shorter side (and at most 10 px), so the middle of
+  even a small box moves it; the drawn handle (9 px, smaller in such boxes) lies within that area.
+  A selection whose geometry has less than 1 px of extent on both axes (a dot) has no handles.
+  A resize scales the selection around the opposite corner of its geometry bounds (points and ends
+  without the stroke width), so the dragged corner follows the pointer. `Shift` keeps the aspect
+  ratio (both axes take the larger factor). Dragging past the opposite corner mirrors the
+  selection; an axis never shrinks below 1 px, and an axis with less than 1 px of extent (a
+  vertical line's width) is not scaled. Stroke widths do not scale. Text scales its font by the geometric mean `sqrt(|sx·sy|)` (at least 4 px), keeps its box
+  centred where the scale puts the old centre, and is never mirrored.
+- With `Alt` held when the press starts, the drop adds moved copies (new ids, `createdAt` = now) and
+  leaves the originals; the copies become the selection.
+- Pressing outside the box drops the selection and the tool acts as usual (in select mode: picks or
+  starts a rectangle).
+
+The pointer shows `move` over the box and diagonal resize cursors over the handles. The selection
+keys (Keyboard): `Cmd/Ctrl+C` copies the selected shapes to the overlay's own clipboard, `Cmd/Ctrl+X`
+copies and deletes them, `Cmd/Ctrl+V` adds copies with new ids 16 px right of and below the last
+copy or paste (repeated pastes cascade) and selects them, `Cmd/Ctrl+A` selects every shape on this
+display. The clipboard lives in memory in each overlay web view, so it holds what was copied on that
+display only, and it is never the system clipboard. Pasted and duplicated fading ink gets a fresh
+`createdAt`, so it fades from the start instead of vanishing at once.
+
+Undo: a move, resize, duplicate, cut, paste or delete is one step each. Arrow-key nudges of the same
+selection less than 1 s apart, with no other change in between, share one step.
 
 ## Leaving draw mode
 
@@ -192,7 +246,8 @@ one undo step, and undo restores the original shapes exactly.
 Not part of the IPC: the toolbar position (`ratelpen.toolbarPosition`) and the user's favourite
 colours (`ratelpen.favoriteColors`, at most 10 `#rrggbb` strings) and the colour last used with each
 tool (`ratelpen.toolColors`) live in `localStorage`. Once a tool has a remembered colour it wins over
-`settings.defaultColor`, which then only seeds tools that have never been used.
+`settings.defaultColor`, which then only seeds tools that have never been used. The select tool,
+the eraser and the scissors paint nothing and never get a colour.
 
 ## Interaction lock
 

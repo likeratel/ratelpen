@@ -117,6 +117,85 @@ describe("draw-mode keys", () => {
   });
 });
 
+describe("selection keys", () => {
+  it("V picks the select tool", () => {
+    expect(actionForKey(key("v", "KeyV"))).toEqual({
+      type: "tool",
+      tool: "select",
+    });
+  });
+
+  it("maps Cmd/Ctrl + C, X, V, A on the physical key", () => {
+    expect(actionForKey(key("c", "KeyC", { metaKey: true }))).toEqual({
+      type: "copy",
+    });
+    expect(actionForKey(key("ㅌ", "KeyX", { metaKey: true }))).toEqual({
+      type: "cut",
+    });
+    expect(
+      mapKey(key("v", "KeyV", { ctrlKey: true }), DEFAULT_DRAW_KEYS, "windows"),
+    ).toEqual({ type: "paste" });
+    expect(actionForKey(key("a", "KeyA", { metaKey: true }))).toEqual({
+      type: "selectAll",
+    });
+  });
+
+  it("leaves Shift or Alt variants of the clipboard keys to the draw keys", () => {
+    expect(
+      actionForKey(key("C", "KeyC", { metaKey: true, shiftKey: true })),
+    ).toBeNull();
+    expect(
+      actionForKey(key("ç", "KeyC", { metaKey: true, altKey: true })),
+    ).toBeNull();
+    const bound: DrawKeys = {
+      ...DEFAULT_DRAW_KEYS,
+      rect: ["CmdOrCtrl+Shift+C"],
+    };
+    expect(
+      actionForKey(key("C", "KeyC", { metaKey: true, shiftKey: true }), bound),
+    ).toEqual({ type: "tool", tool: "rect" });
+  });
+
+  it("takes the clipboard keys before any draw key", () => {
+    // Settings reject these, but a stray binding must not win either.
+    const bound: DrawKeys = {
+      ...DEFAULT_DRAW_KEYS,
+      rect: ["CmdOrCtrl+C"],
+      thinner: ["Left"],
+    };
+    expect(actionForKey(key("c", "KeyC", { metaKey: true }), bound)).toEqual({
+      type: "copy",
+    });
+    expect(actionForKey(key("ArrowLeft", "ArrowLeft"), bound)).toEqual({
+      type: "nudge",
+      dx: -1,
+      dy: 0,
+    });
+  });
+
+  it("nudges 1 px with an arrow key and 10 px with Shift", () => {
+    expect(actionForKey(key("ArrowUp", "ArrowUp"))).toEqual({
+      type: "nudge",
+      dx: 0,
+      dy: -1,
+    });
+    expect(actionForKey(key("ArrowRight", "ArrowRight"))).toEqual({
+      type: "nudge",
+      dx: 1,
+      dy: 0,
+    });
+    expect(
+      actionForKey(key("ArrowDown", "ArrowDown", { shiftKey: true })),
+    ).toEqual({ type: "nudge", dx: 0, dy: 10 });
+    expect(
+      actionForKey(key("ArrowLeft", "ArrowLeft", { altKey: true })),
+    ).toBeNull();
+    expect(
+      actionForKey(key("ArrowLeft", "ArrowLeft", { metaKey: true })),
+    ).toBeNull();
+  });
+});
+
 describe("custom draw keys", () => {
   const custom: DrawKeys = {
     ...DEFAULT_DRAW_KEYS,

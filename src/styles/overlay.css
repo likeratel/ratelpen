@@ -71,6 +71,11 @@
   cursor: text;
 }
 
+/* Select tool: the plain arrow; Space shows the hand instead. */
+.overlay.is-active .input-layer.tool-select {
+  cursor: default;
+}
+
 /* Eraser: a ring the size of the area it rubs out, set from the ink width. */
 .overlay.is-active .input-layer.tool-eraser {
   cursor: var(--eraser-cursor, cell), cell;
@@ -91,6 +96,21 @@
 
 .overlay.is-active .input-layer.is-selecting.is-grabbing {
   cursor: grabbing;
+}
+
+/* Over the selection's frame, in any tool: move inside, resize on a corner. */
+.overlay.is-active .input-layer.on-frame.on-frame-move {
+  cursor: move;
+}
+
+.overlay.is-active .input-layer.on-frame.on-frame-nw,
+.overlay.is-active .input-layer.on-frame.on-frame-se {
+  cursor: nwse-resize;
+}
+
+.overlay.is-active .input-layer.on-frame.on-frame-ne,
+.overlay.is-active .input-layer.on-frame.on-frame-sw {
+  cursor: nesw-resize;
 }
 
 /* Spotlight: the pointer only points. */

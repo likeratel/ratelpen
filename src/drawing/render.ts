@@ -12,6 +12,7 @@ import {
   paintedWidth,
   textFont,
 } from "./style";
+import { CORNERS, SELECTION_PADDING, handleRect } from "./transform";
 import type {
   BoxShape,
   FreehandShape,
@@ -266,8 +267,9 @@ export function measureTextBlock(
 const SELECTION_COLOR = "#0a84ff";
 const SELECTION_HALO = "rgba(255, 255, 255, 0.9)";
 const SELECTION_DASH = [6, 4];
-const SELECTION_PADDING = 4;
 const MARQUEE_FILL = "rgba(10, 132, 255, 0.12)";
+const HOVER_COLOR = "rgba(10, 132, 255, 0.55)";
+const HOVER_WIDTH = 2;
 
 function strokeDashedRect(ctx: Ctx, rect: Rect): void {
   ctx.setLineDash([]);
@@ -280,15 +282,54 @@ function strokeDashedRect(ctx: Ctx, rect: Rect): void {
   ctx.strokeRect(rect.x, rect.y, rect.width, rect.height);
 }
 
+function paddedBy(bounds: Rect, by: number): Rect {
+  return {
+    x: bounds.x - by,
+    y: bounds.y - by,
+    width: bounds.width + by * 2,
+    height: bounds.height + by * 2,
+  };
+}
+
 /** Dashed frame around a selected shape, readable on light and dark. */
 export function drawSelectionBox(ctx: Ctx, bounds: Rect): void {
   ctx.save();
-  strokeDashedRect(ctx, {
-    x: bounds.x - SELECTION_PADDING,
-    y: bounds.y - SELECTION_PADDING,
-    width: bounds.width + SELECTION_PADDING * 2,
-    height: bounds.height + SELECTION_PADDING * 2,
-  });
+  strokeDashedRect(ctx, paddedBy(bounds, SELECTION_PADDING));
+  ctx.restore();
+}
+
+/**
+ * The frame around the whole selection, with a resize handle on each corner
+ * when it can be resized.
+ */
+export function drawSelectionFrame(
+  ctx: Ctx,
+  box: Rect,
+  withHandles: boolean,
+): void {
+  ctx.save();
+  strokeDashedRect(ctx, box);
+  ctx.setLineDash([]);
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = SELECTION_COLOR;
+  ctx.fillStyle = SELECTION_HALO;
+  if (withHandles)
+    CORNERS.forEach((corner) => {
+      const handle = handleRect(box, corner);
+      ctx.fillRect(handle.x, handle.y, handle.width, handle.height);
+      ctx.strokeRect(handle.x, handle.y, handle.width, handle.height);
+    });
+  ctx.restore();
+}
+
+/** A light outline around the shape a click would pick. */
+export function drawHoverOutline(ctx: Ctx, bounds: Rect): void {
+  ctx.save();
+  ctx.setLineDash([]);
+  ctx.lineWidth = HOVER_WIDTH;
+  ctx.strokeStyle = HOVER_COLOR;
+  const box = paddedBy(bounds, SELECTION_PADDING);
+  ctx.strokeRect(box.x, box.y, box.width, box.height);
   ctx.restore();
 }
 

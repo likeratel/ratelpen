@@ -10,6 +10,8 @@ use crate::{
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Tool {
+    /// Picks, moves and resizes shapes; draws nothing.
+    Select,
     Pen,
     Highlighter,
     Line,
@@ -153,6 +155,14 @@ mod tests {
         assert_eq!(next.tool, Tool::Arrow);
         assert_eq!(next.width, 12);
         assert_eq!(next.color, session().color);
+    }
+
+    #[test]
+    fn accepts_the_select_tool() {
+        let next = session()
+            .apply(&patch(serde_json::json!({"tool": "select"})).unwrap())
+            .unwrap();
+        assert_eq!(next.tool, Tool::Select);
     }
 
     #[test]

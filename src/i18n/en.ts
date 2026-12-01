@@ -3,6 +3,7 @@ export const en = {
   "common.withShortcut": "{label} ({shortcut})",
   "common.errorWithDetail": "{summary} {detail}",
 
+  "tool.select": "Select",
   "tool.pen": "Pen",
   "tool.highlighter": "Highlighter",
   "tool.line": "Line",
@@ -12,6 +13,8 @@ export const en = {
   "tool.text": "Text",
   "tool.eraser": "Eraser",
   "tool.scissors": "Scissors",
+  "toolHint.select":
+    "Click or drag to select; drag the selection to move it, a corner to resize",
   "toolHint.eraser": "Rubs out the part of the ink it passes over",
   "toolHint.scissors": "Deletes every whole stroke, shape or text it touches",
 
@@ -127,7 +130,21 @@ export const en = {
   "settings.keys.board": "Cycle board (off, white, black)",
   "settings.keys.undo": "Undo",
   "settings.keys.redo": "Redo",
-  "settings.keys.select": "Select, or drag to move (Shift adds)",
+  "settings.keys.select":
+    "Select while held, like the select tool (Shift adds)",
+  "settings.keys.spaceGesture": "Space + click / drag",
+  "settings.keys.dragInside": "drag inside the box",
+  "settings.keys.dragCorner": "drag a corner",
+  "settings.keys.modifierDrag": "{modifier} + drag",
+  "settings.keys.moveSelection": "Move the selection (in any tool)",
+  "settings.keys.resizeSelection":
+    "Resize the selection (Shift keeps proportions)",
+  "settings.keys.duplicate": "Duplicate the selection",
+  "settings.keys.copy": "Copy the selection",
+  "settings.keys.cut": "Cut the selection",
+  "settings.keys.paste": "Paste (on this screen)",
+  "settings.keys.selectAll": "Select everything on this screen",
+  "settings.keys.nudge": "Nudge the selection 1 px (Shift: 10 px)",
   "settings.keys.clear": "Delete the selection, or clear this screen",
   "settings.keys.exit": "Leave draw mode",
   "settings.keys.constrain": "45° lines, squares and circles (while dragging)",
@@ -137,9 +154,9 @@ export const en = {
   "settings.drawKeys.remove": "Remove {name}",
   "settings.drawKeys.reset": "Reset drawing keys to defaults",
   "settings.drawKeys.reservedKey":
-    "That key is fixed: Esc, Space, 1–8 and undo/redo can't be reassigned.",
+    "That key is fixed: Esc, Space, 1–8, the arrow keys, undo/redo and copy, cut, paste and select all can't be reassigned.",
   "settings.drawKeys.reserved":
-    "Esc, Space, 1–8 and undo/redo can't be used as drawing keys.",
+    "Esc, Space, 1–8, the arrow keys, undo/redo and copy, cut, paste and select all can't be used as drawing keys.",
   "settings.drawKeys.duplicate": "Each drawing key can be used only once.",
   "settings.drawKeys.global":
     "A drawing key is the same as a global shortcut. Choose a different one.",

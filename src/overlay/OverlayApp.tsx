@@ -136,7 +136,7 @@ function useOverlayController(props: ReadyOverlayProps) {
   const selection = useSelection({
     active: session.active && !session.spotlight && !ink.text.draft,
     shapes: doc.shapes,
-    erase: actions.erase,
+    actions,
     dispatch,
   });
   useOverlayKeyboard(
@@ -196,6 +196,8 @@ function ReadyOverlay(props: ReadyOverlayProps) {
         selection={c.selection.selection}
         onSelect={c.selection.select}
         onMove={c.actions.move}
+        onDuplicate={c.selection.duplicate}
+        onResize={c.actions.scale}
         onDraftEnd={c.ink.onDraftEnd}
         onErase={c.actions.erase}
         onCut={c.actions.cut}

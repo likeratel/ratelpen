@@ -162,4 +162,23 @@ mod tests {
         assert_eq!(outcome, LoadOutcome::Loaded);
         assert_eq!(settings.exit_drawings, ExitDrawings::Keep);
     }
+
+    #[test]
+    fn a_0_3_0_file_loads_with_select_added_and_newly_reserved_keys_dropped() {
+        let mut json = serde_json::to_value(Settings {
+            fade_seconds: 11,
+            ..Settings::default()
+        })
+        .unwrap();
+        let draw_keys = json["drawKeys"].as_object_mut().unwrap();
+        draw_keys.remove("select");
+        draw_keys.insert("thinner".into(), serde_json::json!(["Left"]));
+        draw_keys.insert("pen".into(), serde_json::json!(["P", "CmdOrCtrl+C"]));
+        let (settings, outcome) = parse(&json.to_string());
+        assert_eq!(outcome, LoadOutcome::Loaded);
+        assert_eq!(settings.fade_seconds, 11);
+        assert_eq!(settings.draw_keys.select, vec!["V".to_string()]);
+        assert!(settings.draw_keys.thinner.is_empty());
+        assert_eq!(settings.draw_keys.pen, vec!["P".to_string()]);
+    }
 }

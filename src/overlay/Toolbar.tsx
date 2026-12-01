@@ -8,6 +8,7 @@ import {
   ImageDown,
   LogOut,
   Minus,
+  MousePointer2,
   Palette,
   MoveUpRight,
   Pen,
@@ -46,6 +47,7 @@ import {
 import { useToolbarDrag } from "./useToolbarDrag";
 
 const TOOL_ICONS: Readonly<Record<Tool, LucideIcon>> = {
+  select: MousePointer2,
   pen: Pen,
   highlighter: Highlighter,
   line: Slash,
@@ -101,7 +103,7 @@ function ToolButtons(props: {
           label={t(`tool.${item}`)}
           shortcut={keyLabel(item)}
           description={
-            item === "eraser" || item === "scissors"
+            item === "select" || item === "eraser" || item === "scissors"
               ? t(`toolHint.${item}`)
               : undefined
           }

@@ -8,7 +8,13 @@ import {
 import { eraseAlong, eraserDiameter, eraserPath } from "../drawing/erase";
 import { createIdGenerator } from "../drawing/draft";
 import { hitAlongSegment, normalizePressure } from "../drawing/geometry";
-import { textAt } from "../drawing/selection";
+import { pickShape, textAt } from "../drawing/selection";
+import {
+  selectionFrame,
+  frameZone,
+  type FrameZone,
+  type SelectionFrame,
+} from "../drawing/transform";
 import type {
   InkStyle,
   Point,
@@ -20,10 +26,13 @@ import type {
 import {
   extendSelect,
   isClick,
+  isIdentity,
   marqueeSelection,
   NO_SELECTION,
+  startOnFrame,
   startSelect,
   type SelectGesture,
+  type SelectPress,
 } from "./selectGestures";
 
 /** Radius of the scissors around the pointer, in CSS px. */
@@ -38,11 +47,25 @@ export interface GestureOptions {
   readonly tool: Tool;
   readonly style: InkStyle;
   readonly shapes: readonly Shape[];
-  /** Space is held: presses select and move instead of drawing. */
+  /** Select tool or Space held: presses select and move instead of drawing. */
   readonly selecting: boolean;
   readonly selection: ReadonlySet<string>;
   readonly onSelect: (ids: ReadonlySet<string>) => void;
   readonly onMove: (ids: ReadonlySet<string>, dx: number, dy: number) => void;
+  /** Alt+drag on the selection: add moved copies, keep the originals. */
+  readonly onDuplicate: (
+    ids: ReadonlySet<string>,
+    dx: number,
+    dy: number,
+  ) => void;
+  readonly onResize: (
+    ids: ReadonlySet<string>,
+    anchor: Point,
+    sx: number,
+    sy: number,
+  ) => void;
+  /** What the pointer is over while no button is down (cursor, highlight). */
+  readonly onHover: (hover: Hover) => void;
   readonly onDraftEnd: (draft: Draft) => void;
   /** Scissors: remove these whole shapes. */
   readonly onErase: (ids: ReadonlySet<string>) => void;
@@ -57,6 +80,32 @@ export interface GestureOptions {
   readonly paintLive: (preview: LivePreview | null) => void;
 }
 
+/** What the pointer is over: a part of the selection frame or a shape. */
+export interface Hover {
+  readonly zone: FrameZone | null;
+  /** The shape a click would pick (select mode only, outside the frame). */
+  readonly shapeId: string | null;
+}
+
+export const NO_HOVER: Hover = { zone: null, shapeId: null };
+
+function sameHover(a: Hover, b: Hover): boolean {
+  return a.zone === b.zone && a.shapeId === b.shapeId;
+}
+
+/** What hovering `point` means for the current options. */
+export function hoverAt(opts: GestureOptions, point: Point | null): Hover {
+  if (!opts.active || point === null) return NO_HOVER;
+  const frame =
+    opts.selection.size > 0
+      ? selectionFrame(opts.shapes, opts.selection)
+      : null;
+  const zone = frame ? frameZone(frame, point) : null;
+  if (zone) return { zone, shapeId: null };
+  if (!opts.selecting) return NO_HOVER;
+  return { zone: null, shapeId: pickShape(opts.shapes, point)?.id ?? null };
+}
+
 /** What the gesture in flight wants drawn on the live layer. */
 export type LivePreview =
   | { readonly type: "draft"; readonly draft: Draft }
@@ -65,6 +114,15 @@ export type LivePreview =
       readonly ids: ReadonlySet<string>;
       readonly dx: number;
       readonly dy: number;
+      /** Copies are drawn moved; the originals stay on the ink layer. */
+      readonly copy: boolean;
+    }
+  | {
+      readonly type: "resize";
+      readonly ids: ReadonlySet<string>;
+      readonly anchor: Point;
+      readonly sx: number;
+      readonly sy: number;
     }
   | { readonly type: "marquee"; readonly rect: Rect }
   /** What the eraser has left so far of the shapes it reached. */
@@ -100,11 +158,34 @@ interface RubGesture {
 type Gesture = DraftGesture | SnipGesture | RubGesture | SelectGesture;
 
 function previewOf(gesture: Gesture | null): LivePreview | null {
-  if (!gesture || gesture.type === "snip") return null;
-  if (gesture.type === "rub") return { type: "rub", pieces: gesture.pieces };
-  if (gesture.type === "marquee")
-    return gesture.rect ? { type: "marquee", rect: gesture.rect } : null;
-  return gesture;
+  if (!gesture) return null;
+  switch (gesture.type) {
+    case "snip":
+      return null;
+    case "rub":
+      return { type: "rub", pieces: gesture.pieces };
+    case "marquee":
+      return gesture.rect ? { type: "marquee", rect: gesture.rect } : null;
+    case "draft":
+      return { type: "draft", draft: gesture.draft };
+    case "move": {
+      const { ids, dx, dy, copy } = gesture;
+      return { type: "move", ids, dx, dy, copy };
+    }
+    case "resize": {
+      const { ids, anchor, sx, sy } = gesture;
+      return { type: "resize", ids, anchor, sx, sy };
+    }
+  }
+}
+
+function pressOf(event: PointerEvent, point: Point): SelectPress {
+  return {
+    point,
+    pointerId: event.pointerId,
+    shiftKey: event.shiftKey,
+    altKey: event.altKey,
+  };
 }
 
 function toPoint(event: PointerEvent): PressurePoint {
@@ -176,6 +257,10 @@ export function rubAlong(
 export class PointerGestures {
   private gesture: Gesture | null = null;
   private frame = 0;
+  /** Where the pointer hovers (null when it left), checked once per frame. */
+  private pointer: Point | null = null;
+  private hoverFrame = 0;
+  private hover: Hover = NO_HOVER;
 
   constructor(
     private readonly element: HTMLElement,
@@ -187,10 +272,21 @@ export class PointerGestures {
     if (!opts.active || this.gesture || event.button !== PRIMARY_BUTTON) return;
     event.preventDefault();
     const point = toPoint(event);
+    const frame =
+      opts.selection.size > 0
+        ? selectionFrame(opts.shapes, opts.selection)
+        : null;
     if (opts.selecting) {
-      this.beginSelect(event, opts, point);
+      this.beginSelect(event, opts, point, frame);
       return;
     }
+    // The selection's frame is its handle in every tool.
+    const onFrame = startOnFrame(frame, opts.selection, pressOf(event, point));
+    if (onFrame) {
+      this.beginSelectGesture(event, opts, onFrame);
+      return;
+    }
+    this.setHover(NO_HOVER);
     if (opts.selection.size > 0) opts.onSelect(NO_SELECTION);
     if (opts.tool === "text") {
       const existing = textAt(opts.shapes, point);
@@ -232,9 +328,18 @@ export class PointerGestures {
   readonly move = (event: Event): void => {
     if (!(event instanceof PointerEvent)) return;
     const gesture = this.gesture;
-    if (!gesture || event.pointerId !== gesture.pointerId) return;
-    if (gesture.type === "move" || gesture.type === "marquee") {
-      this.gesture = extendSelect(gesture, toPoint(event));
+    if (!gesture) {
+      this.trackHover({ x: event.clientX, y: event.clientY });
+      return;
+    }
+    if (event.pointerId !== gesture.pointerId) return;
+    this.pointer = { x: event.clientX, y: event.clientY };
+    if (
+      gesture.type === "move" ||
+      gesture.type === "marquee" ||
+      gesture.type === "resize"
+    ) {
+      this.gesture = extendSelect(gesture, toPoint(event), event.shiftKey);
       this.schedulePaint();
       return;
     }
@@ -270,9 +375,26 @@ export class PointerGestures {
   /** Re-applies the Shift constraint when Shift changes without movement. */
   readonly shiftChanged = (event: KeyboardEvent): void => {
     const gesture = this.gesture;
-    if (event.key !== "Shift" || gesture?.type !== "draft") return;
-    this.updateDraft(extendDraft(gesture.draft, [], event.shiftKey));
+    if (event.key !== "Shift") return;
+    if (gesture?.type === "draft")
+      this.updateDraft(extendDraft(gesture.draft, [], event.shiftKey));
+    if (gesture?.type === "resize") {
+      this.gesture = extendSelect(gesture, gesture.last, event.shiftKey);
+      this.schedulePaint();
+    }
   };
+
+  /** The pointer left the surface: nothing is hovered any more. */
+  readonly leave = (): void => {
+    this.pointer = null;
+    this.setHover(NO_HOVER);
+  };
+
+  /** Re-checks the hover after the shapes, the selection or the mode changed. */
+  refreshHover(): void {
+    if (this.gesture) return;
+    this.setHover(hoverAt(this.read(), this.pointer));
+  }
 
   /** Drops the gesture in flight, e.g. when draw mode is turned off mid-drag. */
   abort(): void {
@@ -283,26 +405,63 @@ export class PointerGestures {
 
   dispose(): void {
     cancelAnimationFrame(this.frame);
+    cancelAnimationFrame(this.hoverFrame);
     this.frame = 0;
+    this.hoverFrame = 0;
     this.gesture = null;
+  }
+
+  private trackHover(point: Point): void {
+    this.pointer = point;
+    if (this.hoverFrame !== 0) return;
+    this.hoverFrame = requestAnimationFrame(() => {
+      this.hoverFrame = 0;
+      this.refreshHover();
+    });
+  }
+
+  private setHover(next: Hover): void {
+    if (sameHover(this.hover, next)) return;
+    this.hover = next;
+    this.read().onHover(next);
   }
 
   private beginSelect(
     event: PointerEvent,
     opts: GestureOptions,
     point: Point,
+    frame: SelectionFrame | null,
   ): void {
-    const start = startSelect(opts.shapes, opts.selection, {
-      point,
-      pointerId: event.pointerId,
-      shiftKey: event.shiftKey,
-    });
-    opts.onSelect(start.selection);
-    if (!start.gesture) return;
+    const start = startSelect(
+      opts.shapes,
+      opts.selection,
+      pressOf(event, point),
+      frame,
+    );
+    if (start.selection !== opts.selection) opts.onSelect(start.selection);
+    if (start.gesture) this.beginSelectGesture(event, opts, start.gesture);
+    else this.setHover(NO_HOVER);
+  }
+
+  private beginSelectGesture(
+    event: PointerEvent,
+    opts: GestureOptions,
+    gesture: SelectGesture,
+  ): void {
     this.element.setPointerCapture(event.pointerId);
-    this.gesture = start.gesture;
-    // The shapes being moved are drawn on the live layer until the drop.
-    if (start.gesture.type === "move") opts.onHide(start.gesture.ids);
+    this.gesture = gesture;
+    // The cursor shows what the drag does until the drop.
+    if (gesture.type === "marquee") this.setHover(NO_HOVER);
+    else
+      this.setHover({
+        zone: gesture.type === "move" ? "move" : gesture.corner,
+        shapeId: null,
+      });
+    // The shapes being changed are drawn on the live layer until the drop;
+    // a copy leaves its originals where they are.
+    const hides =
+      gesture.type === "resize" || (gesture.type === "move" && !gesture.copy);
+    if (hides) opts.onHide(gesture.ids);
     this.schedulePaint();
     opts.onDrawingChange(true);
   }
@@ -331,6 +490,8 @@ export class PointerGestures {
     const opts = this.read();
     if (keep) this.commit(finished, opts);
     this.finish(opts);
+    // Checked a frame later, once the drop has reached the selection.
+    if (this.pointer) this.trackHover(this.pointer);
   }
 
   private commit(finished: Gesture, opts: GestureOptions): void {
@@ -345,9 +506,22 @@ export class PointerGestures {
         if (finished.pieces.size > 0) opts.onCut(finished.pieces);
         return;
       case "move":
-        // A click on one of several selected shapes narrows to that shape.
-        if (isClick(finished)) opts.onSelect(new Set([finished.hitId]));
+        if (isClick(finished)) {
+          // A click on one of several selected shapes narrows to that shape.
+          if (finished.hitId !== null && !finished.copy)
+            opts.onSelect(new Set([finished.hitId]));
+        } else if (finished.copy)
+          opts.onDuplicate(finished.ids, finished.dx, finished.dy);
         else opts.onMove(finished.ids, finished.dx, finished.dy);
+        return;
+      case "resize":
+        if (!isIdentity(finished))
+          opts.onResize(
+            finished.ids,
+            finished.anchor,
+            finished.sx,
+            finished.sy,
+          );
         return;
       case "marquee":
         opts.onSelect(marqueeSelection(finished, opts.shapes));

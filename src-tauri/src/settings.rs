@@ -63,6 +63,7 @@ pub struct Shortcuts {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DrawKeys {
+    pub select: Vec<String>,
     pub pen: Vec<String>,
     pub highlighter: Vec<String>,
     pub line: Vec<String>,
@@ -82,6 +83,8 @@ pub struct DrawKeys {
 
 /// Scissors key, taken from the 0.2.0 `clear` default.
 const DEFAULT_SCISSORS_KEY: &str = "D";
+/// Select tool key, added after 0.3.0.
+const DEFAULT_SELECT_KEY: &str = "V";
 /// `drawKeys.clear` as 0.2.0 wrote it by default.
 const CLEAR_KEYS_0_2_0: [&str; 2] = ["D", "Backspace"];
 
@@ -89,11 +92,14 @@ const CLEAR_KEYS_0_2_0: [&str; 2] = ["D", "Backspace"];
 const LEGACY_CLEAR_ON_EXIT: &str = "clearOnExit";
 
 /// Brings a stored settings file up to date before it is parsed. Files up to
-/// 0.3.0 have `clearOnExit`, which becomes `exitDrawings`. Files from
-/// 0.2.0 have `drawKeys` without `scissors`: when `clear` is still the 0.2.0
-/// default its `D` moves to the scissors; otherwise the scissors get `D` only
-/// if no other draw key or global shortcut uses it. Anything unexpected is
-/// left alone for parsing and validation to report.
+/// 0.3.0 have `clearOnExit`, which becomes `exitDrawings`; a file with neither
+/// gets `"hide"`. Draw keys that became reserved after 0.3.0 (Cmd/Ctrl+C, X,
+/// V, A and the arrow keys) are dropped. Files from 0.2.0 have `drawKeys`
+/// without `scissors`: when `clear` is still the 0.2.0 default its `D` moves
+/// to the scissors; otherwise the scissors get `D` only if no other draw key or
+/// global shortcut uses it. Files up to 0.3.0 have no `select` key; it gets `V`
+/// on the same terms. Anything unexpected is left alone for parsing and
+/// validation to report.
 pub fn migrate_stored(value: &mut serde_json::Value) {
     let Some(settings) = value.as_object_mut() else {
         return;
@@ -102,28 +108,39 @@ pub fn migrate_stored(value: &mut serde_json::Value) {
     migrate_draw_keys(settings);
 }
 
+const EXIT_DRAWINGS_FIELD: &str = "exitDrawings";
+
 /// Up to 0.3.0 a boolean `clearOnExit` said whether leaving draw mode clears
 /// the drawings. `true` becomes `"hide"` (they no longer get lost) and `false`
-/// `"keep"`. A value that is not a boolean is left for parsing to reject.
+/// `"keep"`. A value that is not a boolean is left for parsing to reject. A
+/// file with neither field gets the default, `"hide"`.
 fn migrate_exit_drawings(settings: &mut serde_json::Map<String, serde_json::Value>) {
-    let Some(clear) = settings
+    let legacy = settings
         .get(LEGACY_CLEAR_ON_EXIT)
-        .and_then(serde_json::Value::as_bool)
-    else {
-        return;
-    };
-    settings.remove(LEGACY_CLEAR_ON_EXIT);
-    let exit = if clear {
-        ExitDrawings::Hide
-    } else {
-        ExitDrawings::Keep
-    };
-    if !settings.contains_key("exitDrawings") {
-        settings.insert("exitDrawings".into(), serde_json::json!(exit));
+        .and_then(serde_json::Value::as_bool);
+    if let Some(clear) = legacy {
+        settings.remove(LEGACY_CLEAR_ON_EXIT);
+        let exit = if clear {
+            ExitDrawings::Hide
+        } else {
+            ExitDrawings::Keep
+        };
+        if !settings.contains_key(EXIT_DRAWINGS_FIELD) {
+            settings.insert(EXIT_DRAWINGS_FIELD.into(), serde_json::json!(exit));
+        }
+    }
+    let unanswered =
+        !settings.contains_key(EXIT_DRAWINGS_FIELD) && !settings.contains_key(LEGACY_CLEAR_ON_EXIT);
+    if unanswered {
+        settings.insert(
+            EXIT_DRAWINGS_FIELD.into(),
+            serde_json::json!(ExitDrawings::Hide),
+        );
     }
 }
 
-/// Files from 0.2.0 have `drawKeys` without `scissors`; see `migrate_stored`.
+/// Stored `drawKeys`: drops keys reserved since, then adds the actions newer
+/// versions brought; see `migrate_stored`.
 fn migrate_draw_keys(settings: &mut serde_json::Map<String, serde_json::Value>) {
     let globals: Vec<String> = settings
         .get("shortcuts")
@@ -142,6 +159,34 @@ fn migrate_draw_keys(settings: &mut serde_json::Map<String, serde_json::Value>) 
     else {
         return;
     };
+    drop_newly_reserved_keys(draw_keys);
+    add_scissors_key(draw_keys, &globals);
+    add_select_key(draw_keys, &globals);
+}
+
+/// Keys that were free up to 0.3.0 but now belong to the selection (copy, cut,
+/// paste, select all, nudge) are removed from every action, so the rest of the
+/// file still loads. Entries that do not parse are left for validation.
+fn drop_newly_reserved_keys(draw_keys: &mut serde_json::Map<String, serde_json::Value>) {
+    let newly_reserved = |entry: &serde_json::Value| {
+        entry
+            .as_str()
+            .and_then(|accelerator| Shortcut::from_str(accelerator).ok())
+            .is_some_and(|shortcut| is_selection_key(&shortcut))
+    };
+    for list in draw_keys
+        .values_mut()
+        .filter_map(serde_json::Value::as_array_mut)
+    {
+        list.retain(|entry| !newly_reserved(entry));
+    }
+}
+
+/// Files from 0.2.0 have `drawKeys` without `scissors`; see `migrate_stored`.
+fn add_scissors_key(
+    draw_keys: &mut serde_json::Map<String, serde_json::Value>,
+    globals: &[String],
+) {
     if draw_keys.contains_key("scissors") {
         return;
     }
@@ -149,12 +194,26 @@ fn migrate_draw_keys(settings: &mut serde_json::Map<String, serde_json::Value>) 
     let scissors = if draw_keys.get("clear") == Some(&old_default) {
         draw_keys.insert("clear".into(), serde_json::json!(["Backspace"]));
         vec![DEFAULT_SCISSORS_KEY]
-    } else if key_in_use(DEFAULT_SCISSORS_KEY, draw_keys, &globals) {
+    } else if key_in_use(DEFAULT_SCISSORS_KEY, draw_keys, globals) {
         Vec::new()
     } else {
         vec![DEFAULT_SCISSORS_KEY]
     };
     draw_keys.insert("scissors".into(), serde_json::json!(scissors));
+}
+
+/// Files up to 0.3.0 have no `select`: it gets `V` unless a draw key or a
+/// global shortcut already uses it.
+fn add_select_key(draw_keys: &mut serde_json::Map<String, serde_json::Value>, globals: &[String]) {
+    if draw_keys.contains_key("select") {
+        return;
+    }
+    let select = if key_in_use(DEFAULT_SELECT_KEY, draw_keys, globals) {
+        Vec::new()
+    } else {
+        vec![DEFAULT_SELECT_KEY]
+    };
+    draw_keys.insert("select".into(), serde_json::json!(select));
 }
 
 /// True when `key` is bound in any draw-key list or is a global shortcut.
@@ -185,6 +244,7 @@ fn keys(accelerators: &[&str]) -> Vec<String> {
 impl Default for DrawKeys {
     fn default() -> Self {
         Self {
+            select: keys(&[DEFAULT_SELECT_KEY]),
             pen: keys(&["P"]),
             highlighter: keys(&["H"]),
             line: keys(&["L"]),
@@ -206,8 +266,9 @@ impl Default for DrawKeys {
 
 impl DrawKeys {
     /// Every action's key list, with the action's contract name.
-    fn lists(&self) -> [(&'static str, &[String]); 15] {
+    fn lists(&self) -> [(&'static str, &[String]); 16] {
         [
+            ("select", &self.select),
             ("pen", &self.pen),
             ("highlighter", &self.highlighter),
             ("line", &self.line),
@@ -350,17 +411,35 @@ const PALETTE_DIGITS: [Code; PALETTE_SIZE] = [
     Code::Digit8,
 ];
 
+const COMMAND_MODIFIERS: Modifiers = Modifiers::CONTROL.union(Modifiers::SUPER);
+
 /// Keys the overlay keeps for itself: Esc and Space with any modifiers, the
-/// palette digits 1–8 alone or with Shift, and Z with Cmd/Ctrl/Super but no
-/// Alt (undo, redo).
+/// palette digits 1–8 alone or with Shift, Z with Cmd/Ctrl/Super but no Alt
+/// (undo, redo), and the selection keys (see `is_selection_key`).
 fn is_reserved_draw_key(shortcut: &Shortcut) -> bool {
     let mods = shortcut.mods;
     match shortcut.key {
         Code::Escape | Code::Space => true,
-        Code::KeyZ => {
-            mods.intersects(Modifiers::CONTROL | Modifiers::SUPER) && !mods.contains(Modifiers::ALT)
+        Code::KeyZ => mods.intersects(COMMAND_MODIFIERS) && !mods.contains(Modifiers::ALT),
+        key if PALETTE_DIGITS.contains(&key) => (mods - Modifiers::SHIFT).is_empty(),
+        _ => is_selection_key(shortcut),
+    }
+}
+
+/// Reserved after 0.3.0: C, X, V and A with Cmd/Ctrl/Super and neither Alt
+/// nor Shift (copy, cut, paste, select all), and the arrow keys alone or with
+/// Shift (nudge).
+fn is_selection_key(shortcut: &Shortcut) -> bool {
+    let mods = shortcut.mods;
+    match shortcut.key {
+        Code::KeyC | Code::KeyX | Code::KeyV | Code::KeyA => {
+            mods.intersects(COMMAND_MODIFIERS)
+                && !mods.intersects(Modifiers::ALT | Modifiers::SHIFT)
         }
-        key => PALETTE_DIGITS.contains(&key) && (mods - Modifiers::SHIFT).is_empty(),
+        Code::ArrowUp | Code::ArrowDown | Code::ArrowLeft | Code::ArrowRight => {
+            (mods - Modifiers::SHIFT).is_empty()
+        }
+        _ => false,
     }
 }
 
@@ -379,8 +458,8 @@ pub struct Settings {
     pub fade_by_default: bool,
     pub spotlight_style: SpotlightStyle,
     pub spotlight_radius: u32,
-    /// Replaced `clearOnExit` after 0.3.0; a file without either gets `hide`.
-    #[serde(default)]
+    /// Replaced `clearOnExit` after 0.3.0. Required over IPC; a stored file
+    /// without either gets `hide` from `migrate_stored`.
     pub exit_drawings: ExitDrawings,
     pub launch_at_login: bool,
     /// Added after 0.1.0; a settings file without it keeps working.
@@ -607,6 +686,104 @@ mod tests {
         assert_eq!(settings.draw_keys, DrawKeys::default());
     }
 
+    /// Settings as 0.3.0 stored them: `drawKeys` without `select`.
+    fn stored_0_3_0(change: impl FnOnce(&mut serde_json::Value)) -> Settings {
+        let mut json = serde_json::to_value(Settings::default()).unwrap();
+        json["drawKeys"].as_object_mut().unwrap().remove("select");
+        change(&mut json);
+        migrate_stored(&mut json);
+        let settings: Settings = serde_json::from_value(json).unwrap();
+        assert_eq!(settings.validate(), Ok(()));
+        settings
+    }
+
+    #[test]
+    fn gives_select_v_when_it_is_free() {
+        let settings = stored_0_3_0(|json| json["fadeSeconds"] = serde_json::json!(8));
+        assert_eq!(settings.draw_keys.select, keys(&["V"]));
+        assert_eq!(settings.fade_seconds, 8);
+        let mut rest = settings.draw_keys.clone();
+        rest.select = DrawKeys::default().select;
+        assert_eq!(rest, DrawKeys::default());
+    }
+
+    #[test]
+    fn leaves_select_unbound_when_v_is_taken() {
+        let settings = stored_0_3_0(|json| json["drawKeys"]["pen"] = serde_json::json!(["P", "V"]));
+        assert_eq!(settings.draw_keys.pen, keys(&["P", "V"]));
+        assert!(settings.draw_keys.select.is_empty());
+        let settings = stored_0_3_0(|json| json["shortcuts"]["clearAll"] = serde_json::json!("V"));
+        assert!(settings.draw_keys.select.is_empty());
+        // V with a modifier is another key.
+        let settings = stored_0_3_0(|json| {
+            json["drawKeys"]["rect"] = serde_json::json!(["Alt+V"]);
+            json["shortcuts"]["clearAll"] = serde_json::json!("Alt+Shift+V");
+        });
+        assert_eq!(settings.draw_keys.select, keys(&["V"]));
+    }
+
+    #[test]
+    fn a_0_2_0_file_gets_both_scissors_and_select() {
+        let settings = stored_0_2_0(|json| {
+            json["drawKeys"].as_object_mut().unwrap().remove("select");
+        });
+        assert_eq!(settings.draw_keys.scissors, keys(&["D"]));
+        assert_eq!(settings.draw_keys.select, keys(&["V"]));
+        assert_eq!(settings.draw_keys.clear, keys(&["Backspace"]));
+    }
+
+    #[test]
+    fn drops_keys_reserved_since_0_3_0_and_keeps_the_rest() {
+        let settings = stored_0_3_0(|json| {
+            json["drawKeys"]["pen"] = serde_json::json!(["P", "CmdOrCtrl+V"]);
+            json["drawKeys"]["thinner"] = serde_json::json!(["Left", "BracketLeft"]);
+            json["drawKeys"]["thicker"] = serde_json::json!(["Shift+Right"]);
+            json["drawKeys"]["rect"] = serde_json::json!(["Ctrl+A", "CmdOrCtrl+Shift+A"]);
+            json["drawKeys"]["fade"] = serde_json::json!(["Super+C", "Alt+Up"]);
+            json["defaultWidth"] = serde_json::json!(9);
+        });
+        assert_eq!(settings.draw_keys.pen, keys(&["P"]));
+        assert_eq!(settings.draw_keys.thinner, keys(&["BracketLeft"]));
+        assert!(settings.draw_keys.thicker.is_empty());
+        assert_eq!(settings.draw_keys.rect, keys(&["CmdOrCtrl+Shift+A"]));
+        assert_eq!(settings.draw_keys.fade, keys(&["Alt+Up"]));
+        assert_eq!(settings.default_width, 9);
+    }
+
+    #[test]
+    fn a_dropped_v_shortcut_frees_v_for_select() {
+        // CmdOrCtrl+V is not V, so select still gets V; the paste key goes.
+        let settings = stored_0_3_0(|json| {
+            json["drawKeys"]["board"] = serde_json::json!(["CmdOrCtrl+V", "B"]);
+        });
+        assert_eq!(settings.draw_keys.board, keys(&["B"]));
+        assert_eq!(settings.draw_keys.select, keys(&["V"]));
+    }
+
+    #[test]
+    fn migration_leaves_older_reserved_keys_for_validation() {
+        let mut json = serde_json::to_value(Settings::default()).unwrap();
+        json["drawKeys"]["pen"] = serde_json::json!(["Escape"]);
+        migrate_stored(&mut json);
+        assert_eq!(json["drawKeys"]["pen"], serde_json::json!(["Escape"]));
+        let settings: Settings = serde_json::from_value(json).unwrap();
+        assert!(settings.validate().is_err());
+    }
+
+    #[test]
+    fn requires_select_outside_a_stored_file() {
+        let mut json = serde_json::to_value(Settings::default()).unwrap();
+        json["drawKeys"].as_object_mut().unwrap().remove("select");
+        assert!(serde_json::from_value::<Settings>(json).is_err());
+    }
+
+    #[test]
+    fn requires_exit_drawings_outside_a_stored_file() {
+        let mut json = serde_json::to_value(Settings::default()).unwrap();
+        json.as_object_mut().unwrap().remove("exitDrawings");
+        assert!(serde_json::from_value::<Settings>(json).is_err());
+    }
+
     #[test]
     fn requires_scissors_outside_a_stored_file() {
         let mut json = serde_json::to_value(Settings::default()).unwrap();
@@ -709,6 +886,7 @@ mod tests {
         );
         assert_eq!(json["drawKeys"]["clear"], serde_json::json!(["Backspace"]));
         assert_eq!(json["drawKeys"]["scissors"], serde_json::json!(["D"]));
+        assert_eq!(json["drawKeys"]["select"], serde_json::json!(["V"]));
     }
 
     #[test]
@@ -743,11 +921,34 @@ mod tests {
             "Ctrl+Z",
             "Ctrl+Shift+Z",
             "Super+Z",
+            "CmdOrCtrl+C",
+            "CmdOrCtrl+X",
+            "CmdOrCtrl+V",
+            "CmdOrCtrl+A",
+            "Ctrl+C",
+            "Super+V",
+            "Up",
+            "Down",
+            "Left",
+            "Right",
+            "Shift+Left",
         ] {
             let settings = with(|s| s.draw_keys.pen = keys(&[key]));
             assert!(settings.validate().is_err(), "{key} should be reserved");
         }
-        for key in ["Z", "Shift+Z", "Alt+Z", "CmdOrCtrl+Alt+Z", "9", "Alt+1"] {
+        for key in [
+            "Z",
+            "Shift+Z",
+            "Alt+Z",
+            "CmdOrCtrl+Alt+Z",
+            "9",
+            "Alt+1",
+            "C",
+            "CmdOrCtrl+Shift+C",
+            "CmdOrCtrl+Alt+V",
+            "Alt+Left",
+            "CmdOrCtrl+Up",
+        ] {
             let settings = with(|s| s.draw_keys.pen = keys(&[key]));
             assert_eq!(settings.validate(), Ok(()), "{key} should be allowed");
         }

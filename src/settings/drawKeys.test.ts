@@ -16,16 +16,39 @@ describe("reserved draw keys", () => {
     "Ctrl+Z",
     "Ctrl+Shift+Z",
     "Super+Z",
+    "CmdOrCtrl+C",
+    "CmdOrCtrl+X",
+    "CmdOrCtrl+V",
+    "CmdOrCtrl+A",
+    "Ctrl+C",
+    "Super+V",
+    "Up",
+    "Down",
+    "Left",
+    "Right",
+    "Shift+Left",
   ])("reserves %s", (key) => {
     expect(isReservedDrawKey(key)).toBe(true);
   });
 
-  it.each(["P", "Z", "Shift+Z", "Alt+Z", "CmdOrCtrl+Alt+Z", "9", "0", "Alt+1"])(
-    "allows %s",
-    (key) => {
-      expect(isReservedDrawKey(key)).toBe(false);
-    },
-  );
+  it.each([
+    "P",
+    "Z",
+    "Shift+Z",
+    "Alt+Z",
+    "CmdOrCtrl+Alt+Z",
+    "9",
+    "0",
+    "Alt+1",
+    "C",
+    "V",
+    "CmdOrCtrl+Shift+C",
+    "CmdOrCtrl+Alt+V",
+    "Alt+Left",
+    "CmdOrCtrl+Up",
+  ])("allows %s", (key) => {
+    expect(isReservedDrawKey(key)).toBe(false);
+  });
 });
 
 describe("draw-key rules", () => {

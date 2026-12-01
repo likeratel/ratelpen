@@ -8,9 +8,9 @@ export type ToolColors = Readonly<Partial<Record<Tool, string>>>;
 
 const STORAGE_KEY = "ratelpen.toolColors";
 
-/** The eraser and the scissors paint nothing, so they never own a colour. */
+/** Select, the eraser and the scissors paint nothing, so they never own a colour. */
 function hasColor(tool: Tool): boolean {
-  return tool !== "eraser" && tool !== "scissors";
+  return tool !== "select" && tool !== "eraser" && tool !== "scissors";
 }
 
 /** Keeps only known tools with valid colours; stored data is not trusted. */

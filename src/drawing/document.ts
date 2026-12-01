@@ -1,5 +1,6 @@
 import { translateShape } from "./selection";
-import type { Shape } from "./types";
+import { scaleShape } from "./transform";
+import type { Point, Shape } from "./types";
 
 // Immutable drawing document with snapshot-based undo/redo. Shapes are
 // immutable, so a snapshot is just an array of shared references.
@@ -8,11 +9,23 @@ export const HISTORY_LIMIT = 100;
 
 type Snapshot = readonly Shape[];
 
+/** The last arrow-key nudge, so the next one can join its undo step. */
+export interface NudgeMark {
+  /** The nudged ids, sorted and joined. */
+  readonly ids: string;
+  readonly at: number;
+}
+
 export interface DrawingDocument {
   readonly shapes: Snapshot;
   readonly past: readonly Snapshot[];
   readonly future: readonly Snapshot[];
+  /** Set only by `nudgeShapes`; every other change drops it. */
+  readonly lastNudge?: NudgeMark;
 }
+
+/** Nudges of the same shapes this close together are one undo step. */
+export const NUDGE_COALESCE_MS = 1000;
 
 export const emptyDocument: DrawingDocument = {
   shapes: [],
@@ -27,6 +40,15 @@ function commit(doc: DrawingDocument, shapes: Snapshot): DrawingDocument {
 
 export function addShape(doc: DrawingDocument, shape: Shape): DrawingDocument {
   return commit(doc, [...doc.shapes, shape]);
+}
+
+/** Adds shapes on top (pasted or duplicated), as one undo step. */
+export function addShapes(
+  doc: DrawingDocument,
+  shapes: readonly Shape[],
+): DrawingDocument {
+  if (shapes.length === 0) return doc;
+  return commit(doc, [...doc.shapes, ...shapes]);
 }
 
 /** Removes every shape whose id is listed, as one undo step. */
@@ -69,6 +91,59 @@ export function moveShapes(
       ids.has(shape.id) ? translateShape(shape, dx, dy) : shape,
     ),
   );
+}
+
+/** Scales the listed shapes around `anchor` (see `scaleShape`), as one undo step. */
+export function scaleShapes(
+  doc: DrawingDocument,
+  ids: ReadonlySet<string>,
+  anchor: Point,
+  sx: number,
+  sy: number,
+): DrawingDocument {
+  const scales = doc.shapes.some((shape) => ids.has(shape.id));
+  if (!scales || (sx === 1 && sy === 1)) return doc;
+  return commit(
+    doc,
+    doc.shapes.map((shape) =>
+      ids.has(shape.id) ? scaleShape(shape, anchor, sx, sy) : shape,
+    ),
+  );
+}
+
+function idsKey(ids: ReadonlySet<string>): string {
+  return [...ids].sort().join("\n");
+}
+
+/**
+ * Moves the listed shapes by an arrow-key step. Nudges of the same shapes
+ * less than `NUDGE_COALESCE_MS` apart, with nothing else changed in between,
+ * share one undo step.
+ */
+export function nudgeShapes(
+  doc: DrawingDocument,
+  ids: ReadonlySet<string>,
+  dx: number,
+  dy: number,
+  now: number,
+): DrawingDocument {
+  const moved = moveShapes(doc, ids, dx, dy);
+  if (moved === doc) return doc;
+  const mark: NudgeMark = { ids: idsKey(ids), at: now };
+  const last = doc.lastNudge;
+  const joins =
+    last !== undefined &&
+    last.ids === mark.ids &&
+    now - last.at < NUDGE_COALESCE_MS;
+  // Joining keeps the snapshot from before the first nudge as the undo step.
+  if (joins)
+    return {
+      shapes: moved.shapes,
+      past: doc.past,
+      future: [],
+      lastNudge: mark,
+    };
+  return { ...moved, lastNudge: mark };
 }
 
 function sameText(a: Shape, b: Shape): boolean {

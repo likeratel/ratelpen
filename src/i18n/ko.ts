@@ -5,6 +5,7 @@ export const ko: Record<MessageKey, string> = {
   "common.withShortcut": "{label} ({shortcut})",
   "common.errorWithDetail": "{summary} {detail}",
 
+  "tool.select": "선택",
   "tool.pen": "펜",
   "tool.highlighter": "형광펜",
   "tool.line": "직선",
@@ -14,6 +15,8 @@ export const ko: Record<MessageKey, string> = {
   "tool.text": "텍스트",
   "tool.eraser": "지우개",
   "tool.scissors": "가위",
+  "toolHint.select":
+    "클릭하거나 드래그해 선택합니다. 선택 영역을 드래그하면 이동, 모서리를 드래그하면 크기 조절",
   "toolHint.eraser": "지나간 부분의 잉크만 지웁니다",
   "toolHint.scissors": "닿은 획·도형·글자를 통째로 지웁니다",
 
@@ -129,7 +132,19 @@ export const ko: Record<MessageKey, string> = {
   "settings.keys.board": "보드 바꾸기(끔, 흰색, 검은색)",
   "settings.keys.undo": "실행 취소",
   "settings.keys.redo": "다시 실행",
-  "settings.keys.select": "선택, 드래그하면 이동(Shift는 추가)",
+  "settings.keys.select": "누르고 있는 동안 선택 도구처럼 선택(Shift는 추가)",
+  "settings.keys.spaceGesture": "Space + 클릭 / 드래그",
+  "settings.keys.dragInside": "상자 안 드래그",
+  "settings.keys.dragCorner": "모서리 드래그",
+  "settings.keys.modifierDrag": "{modifier} + 드래그",
+  "settings.keys.moveSelection": "선택한 것 이동(모든 도구에서)",
+  "settings.keys.resizeSelection": "선택한 것 크기 조절(Shift는 비율 유지)",
+  "settings.keys.duplicate": "선택한 것 복제",
+  "settings.keys.copy": "선택한 것 복사",
+  "settings.keys.cut": "선택한 것 잘라내기",
+  "settings.keys.paste": "붙여넣기(이 화면에)",
+  "settings.keys.selectAll": "이 화면의 모든 것 선택",
+  "settings.keys.nudge": "선택한 것 1px 이동(Shift는 10px)",
   "settings.keys.clear": "선택한 것 지우기. 선택이 없으면 이 화면 지우기",
   "settings.keys.exit": "그리기 모드 끝내기",
   "settings.keys.constrain": "45° 직선, 정사각형, 원(드래그 중)",
@@ -139,9 +154,9 @@ export const ko: Record<MessageKey, string> = {
   "settings.drawKeys.remove": "{name} 지우기",
   "settings.drawKeys.reset": "그리기 키를 기본값으로 되돌리기",
   "settings.drawKeys.reservedKey":
-    "바꿀 수 없는 키입니다. Esc, Space, 1–8, 실행 취소/다시 실행은 다른 동작에 쓸 수 없습니다.",
+    "바꿀 수 없는 키입니다. Esc, Space, 1–8, 화살표 키, 실행 취소/다시 실행, 복사·잘라내기·붙여넣기·모두 선택은 다른 동작에 쓸 수 없습니다.",
   "settings.drawKeys.reserved":
-    "Esc, Space, 1–8, 실행 취소/다시 실행은 그리기 키로 쓸 수 없습니다.",
+    "Esc, Space, 1–8, 화살표 키, 실행 취소/다시 실행, 복사·잘라내기·붙여넣기·모두 선택은 그리기 키로 쓸 수 없습니다.",
   "settings.drawKeys.duplicate": "그리기 키는 한 번씩만 쓸 수 있습니다.",
   "settings.drawKeys.global":
     "전역 단축키와 같은 그리기 키가 있습니다. 다른 키를 고르세요.",
