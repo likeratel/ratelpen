@@ -71,6 +71,7 @@ export const DRAW_KEY_ACTION: Readonly<Record<DrawKeyAction, OverlayAction>> = {
   ellipse: { type: "tool", tool: "ellipse" },
   text: { type: "tool", tool: "text" },
   eraser: { type: "tool", tool: "eraser" },
+  scissors: { type: "tool", tool: "scissors" },
   thinner: { type: "width", direction: -1 },
   thicker: { type: "width", direction: 1 },
   fade: { type: "toggleFade" },

@@ -48,6 +48,17 @@ export interface BoxShape extends ShapeBase {
   readonly to: Point;
 }
 
+/**
+ * Straight segments through `points`. What a line, arrow, rectangle or ellipse
+ * becomes once the eraser has cut it.
+ */
+export interface PolylineShape extends ShapeBase {
+  readonly kind: "polyline";
+  readonly points: readonly Point[];
+  /** Fills the closed outline as well (an arrow head the eraser left whole). */
+  readonly filled: boolean;
+}
+
 export interface TextShape extends ShapeBase {
   readonly kind: "text";
   readonly at: Point;
@@ -57,7 +68,8 @@ export interface TextShape extends ShapeBase {
   readonly size: Size;
 }
 
-export type Shape = FreehandShape | SegmentShape | BoxShape | TextShape;
+export type Shape =
+  FreehandShape | PolylineShape | SegmentShape | BoxShape | TextShape;
 export type ShapeKind = Shape["kind"];
 
 /** Style shared by every shape created with the current session. */

@@ -13,6 +13,9 @@ export const ko: Record<MessageKey, string> = {
   "tool.ellipse": "타원",
   "tool.text": "텍스트",
   "tool.eraser": "지우개",
+  "tool.scissors": "가위",
+  "toolHint.eraser": "지나간 부분의 잉크만 지웁니다",
+  "toolHint.scissors": "닿은 획·도형·글자를 통째로 지웁니다",
 
   "board.none": "끔",
   "board.white": "흰색",

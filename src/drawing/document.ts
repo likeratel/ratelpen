@@ -39,6 +39,21 @@ export function eraseShapes(
   return commit(doc, remaining);
 }
 
+/**
+ * Replaces shapes (by id) with what the eraser left of them, in place so the
+ * stacking order stays, as one undo step.
+ */
+export function replaceWithPieces(
+  doc: DrawingDocument,
+  pieces: ReadonlyMap<string, readonly Shape[]>,
+): DrawingDocument {
+  if (!doc.shapes.some((shape) => pieces.has(shape.id))) return doc;
+  return commit(
+    doc,
+    doc.shapes.flatMap((shape) => pieces.get(shape.id) ?? [shape]),
+  );
+}
+
 /** Moves the listed shapes by (`dx`, `dy`), as one undo step. */
 export function moveShapes(
   doc: DrawingDocument,

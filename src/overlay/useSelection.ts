@@ -50,9 +50,9 @@ interface SelectionDeps {
 }
 
 /**
- * Which shapes are selected, and the keys that act on them: D or Backspace
- * removes the selection instead of clearing the screen, Esc drops it before
- * it leaves draw mode.
+ * Which shapes are selected, and the keys that act on them: the clear keys
+ * (Backspace by default) remove the selection instead of clearing the screen,
+ * and Esc drops it before it leaves draw mode.
  */
 export function useSelection(deps: SelectionDeps) {
   const { active, shapes, erase, dispatch } = deps;

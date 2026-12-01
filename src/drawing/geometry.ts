@@ -1,7 +1,8 @@
 import { paintedWidth } from "./style";
 import type { Point, Rect, Shape, Size } from "./types";
 
-// Pure geometry: Shift constraints, arrow heads, hit testing for the eraser.
+// Pure geometry: Shift constraints, arrow heads, hit testing for the eraser
+// and the scissors.
 
 export const SNAP_ANGLE = Math.PI / 4;
 export const ARROW_HEAD_ANGLE = Math.PI / 6;
@@ -53,6 +54,17 @@ export function arrowHeadLength(width: number): number {
   return Math.max(ARROW_HEAD_MIN, width * ARROW_HEAD_PER_WIDTH);
 }
 
+/** Where the arrow shaft stops so its round cap stays inside the head. */
+export function arrowShaftEnd(from: Point, to: Point, width: number): Point {
+  const length = distance(from, to);
+  const ratio =
+    length === 0 ? 0 : Math.max(0, 1 - arrowHeadLength(width) / 2 / length);
+  return {
+    x: from.x + (to.x - from.x) * ratio,
+    y: from.y + (to.y - from.y) * ratio,
+  };
+}
+
 /** The two barb points of an arrow head whose tip is at `to`. */
 export function arrowHead(
   from: Point,
@@ -89,7 +101,7 @@ function nearPolyline(
     .some((point, i) => distanceToSegment(p, points[i], point) <= tolerance);
 }
 
-function rectOutline(rect: Rect): Point[] {
+export function rectOutline(rect: Rect): Point[] {
   const { x, y, width, height } = rect;
   return [
     { x, y },
@@ -105,10 +117,12 @@ export function ellipseOutline(rect: Rect): Point[] {
   const ry = rect.height / 2;
   const cx = rect.x + rx;
   const cy = rect.y + ry;
-  return Array.from({ length: ELLIPSE_SEGMENTS + 1 }, (_, i) => {
+  const points = Array.from({ length: ELLIPSE_SEGMENTS }, (_, i) => {
     const angle = (i / ELLIPSE_SEGMENTS) * Math.PI * 2;
     return { x: cx + Math.cos(angle) * rx, y: cy + Math.sin(angle) * ry };
   });
+  // End exactly where it starts, so the outline is recognisably closed.
+  return [...points, points[0]];
 }
 
 function insideRect(p: Point, rect: Rect, margin: number): boolean {
@@ -129,6 +143,7 @@ export function hitShape(shape: Shape, p: Point, radius: number): boolean {
   const tolerance = radius + paintedWidth(shape) / 2;
   switch (shape.kind) {
     case "freehand":
+    case "polyline":
       return nearPolyline(p, shape.points, tolerance);
     case "line":
       return nearPolyline(p, [shape.from, shape.to], tolerance);
@@ -165,7 +180,7 @@ export function sampleSegment(a: Point, b: Point, step: number): Point[] {
   }));
 }
 
-/** Ids of shapes touched while the eraser moved from `a` to `b`. */
+/** Ids of shapes touched while the scissors moved from `a` to `b`. */
 export function hitAlongSegment(
   shapes: readonly Shape[],
   a: Point,

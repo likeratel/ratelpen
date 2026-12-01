@@ -18,7 +18,7 @@ Each overlay keeps its own drawing. Session state (tool, colour, …) is shared 
 ## Types
 
 ```ts
-type Tool = "pen" | "highlighter" | "line" | "arrow" | "rect" | "ellipse" | "text" | "eraser";
+type Tool = "pen" | "highlighter" | "line" | "arrow" | "rect" | "ellipse" | "text" | "eraser" | "scissors";
 type Board = "none" | "white" | "black";
 type SpotlightStyle = "halo" | "focus";
 
@@ -39,7 +39,7 @@ interface Settings {           // persisted as settings.json in the app config d
     clearAll: string;          // default "Alt+Shift+C"
     toggleSpotlight: string;   // default "Alt+Shift+S"
   };
-  drawKeys: DrawKeys;          // optional in a stored file (added after 0.1.0); defaults below
+  drawKeys: DrawKeys;          // optional in a stored file (added after 0.1.0); defaults below; see Migration
   palette: string[];           // exactly 8 "#rrggbb" colours
   defaultColor: string;        // "#rrggbb"
   defaultWidth: number;        // 1..=40
@@ -56,7 +56,7 @@ interface Settings {           // persisted as settings.json in the app config d
 // "P", "Backspace" or "BracketLeft" is allowed). An empty list leaves the action unbound.
 interface DrawKeys {
   pen: string[]; highlighter: string[]; line: string[]; arrow: string[];
-  rect: string[]; ellipse: string[]; text: string[]; eraser: string[];
+  rect: string[]; ellipse: string[]; text: string[]; eraser: string[]; scissors: string[];
   thinner: string[]; thicker: string[]; fade: string[]; spotlight: string[];
   board: string[]; clear: string[];
 }
@@ -73,7 +73,7 @@ interface IpcError { code: string; message: string; }   // rejected value of eve
 ```
 
 `width`, `defaultWidth`, `fadeSeconds` and `spotlightRadius` are integers. Unknown fields in a session
-patch, in `Settings` or in `drawKeys` are rejected; `drawKeys` must list all 14 actions.
+patch, in `Settings` or in `drawKeys` are rejected; `drawKeys` must list all 15 actions.
 
 Draw keys are stored in canonical form, exactly as the settings window records them: modifiers only
 from `CmdOrCtrl`, `Ctrl`, `Super`, `Alt`, `Shift`, in that order and each at most once, then one key
@@ -94,8 +94,20 @@ Error codes: `invalid_session`, `invalid_settings` (also malformed or duplicate 
 
 Default palette: `#ff3b30 #ff9500 #ffd60a #34c759 #0a84ff #bf5af2 #ffffff #1c1c1e`.
 Default draw keys: pen `P`, highlighter `H`, line `L`, arrow `A`, rect `R`, ellipse `O`, text `T`,
-eraser `E`, thinner `BracketLeft`, thicker `BracketRight`, fade `F`, spotlight `S`, board `B`,
-clear `D` and `Backspace`.
+eraser `E`, scissors `D`, thinner `BracketLeft`, thicker `BracketRight`, fade `F`, spotlight `S`,
+board `B`, clear `Backspace`.
+
+### Migration of stored settings
+
+The core migrates `settings.json` before parsing it; a migrated file is never replaced by defaults:
+
+- no `drawKeys` (0.1.0): the default draw keys.
+- `drawKeys` without `scissors` (0.2.0): if `clear` is exactly `["D", "Backspace"]` (the 0.2.0
+  default) it becomes `["Backspace"]` and `scissors` gets `["D"]`. Otherwise `scissors` gets `["D"]`
+  when no other draw key and no global shortcut is `D`, and `[]` when one is.
+
+The migrated settings are written back the next time settings are saved. Over IPC, `scissors` is
+required like every other action.
 Default colour `#ff3b30`, width `4`, fade `5`s off, spotlight style `focus`, radius `60`.
 
 ## Commands (UI → core)
@@ -123,8 +135,9 @@ Default colour `#ff3b30`, width `4`, fade `5`s off, spotlight style `focus`, rad
 
 Fixed: `1`–`8` palette colour, `Cmd/Ctrl+Z` undo, `Shift+Cmd/Ctrl+Z` redo, `Esc` leave draw mode.
 Configurable through `settings.drawKeys` (defaults): `P` pen, `H` highlighter, `L` line, `A` arrow,
-`R` rectangle, `O` ellipse, `T` text, `E` eraser, `[` / `]` thinner / thicker, `F` fading ink,
-`S` spotlight, `B` cycle board, `D`/`Backspace` clear this screen (the `clear` action).
+`R` rectangle, `O` ellipse, `T` text, `E` eraser, `D` scissors, `[` / `]` thinner / thicker,
+`F` fading ink, `S` spotlight, `B` cycle board, `Backspace` clear this screen (the `clear` action).
+`Delete` is not bound by default.
 All draw-mode keys, undo/redo included, follow the physical key position (`event.code`): an IME or a
 non-Latin input source does not change them, and on other Latin layouts (AZERTY, Dvorak, …) they sit
 at their QWERTY positions. The overlay checks the fixed keys first, then turns the key press into a
@@ -134,12 +147,25 @@ Global shortcuts the overlay recognises itself (see Interaction lock) take prece
 plain `Tab` or `Shift+Tab` moves focus between fields and so cannot be recorded as a draw key.
 Holding `Space` turns the pointer into a selection tool: click selects a shape (`Shift` toggles one),
 dragging a shape moves the selection, dragging over empty space selects what the rectangle touches.
-With a selection, the `clear` keys (`D` and `Backspace` by default) delete it and `Esc` drops it instead of leaving draw mode.
+With a selection, the `clear` keys (`Backspace` by default) delete it and `Esc` drops it instead of leaving draw mode.
 Holding `Shift` while dragging constrains lines to 45° steps and rectangles/ellipses to squares/circles.
 
 Double-clicking a text while `Space` is held, or clicking it with the text tool, opens it for editing.
 While `session.spotlight` is on, the overlay draws nothing and shows no tool as selected; choosing a
 tool sends `{ tool, spotlight: false }`.
+
+## Eraser and scissors
+
+Both are UI-only; the core just stores the tool. The **scissors** delete every whole shape (stroke,
+line, arrow, rectangle, ellipse or text) that a 12 px radius circle around the pointer touches. The
+**eraser** rubs out only the ink it passes over: its diameter is `clamp(3 × session.width + 12, 16, 96)`
+CSS px, and the pointer shows a ring that size. A stroke is cut where the painted ink (half its
+painted width counts, so a highlighter's triple width too) meets the eraser, and every part outside it
+stays as its own shape with the original colour, width, brush and fade timing. Lines, arrows,
+rectangles and ellipses become straight-segment polylines when the eraser reaches them; an arrow
+becomes its shaft and its head (still filled while uncut). Text is not affected. Pieces shorter than
+1 px are dropped. The drag is interpolated so fast moves leave no gaps. For both tools, one drag is
+one undo step, and undo restores the original shapes exactly.
 
 ## Kept in the web view's storage
 

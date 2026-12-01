@@ -58,12 +58,80 @@ pub struct DrawKeys {
     pub ellipse: Vec<String>,
     pub text: Vec<String>,
     pub eraser: Vec<String>,
+    pub scissors: Vec<String>,
     pub thinner: Vec<String>,
     pub thicker: Vec<String>,
     pub fade: Vec<String>,
     pub spotlight: Vec<String>,
     pub board: Vec<String>,
     pub clear: Vec<String>,
+}
+
+/// Scissors key, taken from the 0.2.0 `clear` default.
+const DEFAULT_SCISSORS_KEY: &str = "D";
+/// `drawKeys.clear` as 0.2.0 wrote it by default.
+const CLEAR_KEYS_0_2_0: [&str; 2] = ["D", "Backspace"];
+
+/// Brings a stored settings file up to date before it is parsed. Files from
+/// 0.2.0 have `drawKeys` without `scissors`: when `clear` is still the 0.2.0
+/// default its `D` moves to the scissors; otherwise the scissors get `D` only
+/// if no other draw key or global shortcut uses it. Anything unexpected is
+/// left alone for parsing and validation to report.
+pub fn migrate_stored(value: &mut serde_json::Value) {
+    let Some(settings) = value.as_object_mut() else {
+        return;
+    };
+    let globals: Vec<String> = settings
+        .get("shortcuts")
+        .and_then(serde_json::Value::as_object)
+        .map(|shortcuts| {
+            shortcuts
+                .values()
+                .filter_map(serde_json::Value::as_str)
+                .map(String::from)
+                .collect()
+        })
+        .unwrap_or_default();
+    let Some(draw_keys) = settings
+        .get_mut("drawKeys")
+        .and_then(serde_json::Value::as_object_mut)
+    else {
+        return;
+    };
+    if draw_keys.contains_key("scissors") {
+        return;
+    }
+    let old_default = serde_json::json!(CLEAR_KEYS_0_2_0);
+    let scissors = if draw_keys.get("clear") == Some(&old_default) {
+        draw_keys.insert("clear".into(), serde_json::json!(["Backspace"]));
+        vec![DEFAULT_SCISSORS_KEY]
+    } else if key_in_use(DEFAULT_SCISSORS_KEY, draw_keys, &globals) {
+        Vec::new()
+    } else {
+        vec![DEFAULT_SCISSORS_KEY]
+    };
+    draw_keys.insert("scissors".into(), serde_json::json!(scissors));
+}
+
+/// True when `key` is bound in any draw-key list or is a global shortcut.
+fn key_in_use(
+    key: &str,
+    draw_keys: &serde_json::Map<String, serde_json::Value>,
+    globals: &[String],
+) -> bool {
+    let Ok(wanted) = Shortcut::from_str(key) else {
+        return false;
+    };
+    let same = |accelerator: &str| {
+        Shortcut::from_str(accelerator).is_ok_and(|shortcut| shortcut.id() == wanted.id())
+    };
+    let bound = draw_keys
+        .values()
+        .filter_map(serde_json::Value::as_array)
+        .flatten()
+        .filter_map(serde_json::Value::as_str)
+        .any(same);
+    bound || globals.iter().any(|global| same(global))
 }
 
 fn keys(accelerators: &[&str]) -> Vec<String> {
@@ -81,19 +149,20 @@ impl Default for DrawKeys {
             ellipse: keys(&["O"]),
             text: keys(&["T"]),
             eraser: keys(&["E"]),
+            scissors: keys(&[DEFAULT_SCISSORS_KEY]),
             thinner: keys(&["BracketLeft"]),
             thicker: keys(&["BracketRight"]),
             fade: keys(&["F"]),
             spotlight: keys(&["S"]),
             board: keys(&["B"]),
-            clear: keys(&["D", "Backspace"]),
+            clear: keys(&["Backspace"]),
         }
     }
 }
 
 impl DrawKeys {
     /// Every action's key list, with the action's contract name.
-    fn lists(&self) -> [(&'static str, &[String]); 14] {
+    fn lists(&self) -> [(&'static str, &[String]); 15] {
         [
             ("pen", &self.pen),
             ("highlighter", &self.highlighter),
@@ -103,6 +172,7 @@ impl DrawKeys {
             ("ellipse", &self.ellipse),
             ("text", &self.text),
             ("eraser", &self.eraser),
+            ("scissors", &self.scissors),
             ("thinner", &self.thinner),
             ("thicker", &self.thicker),
             ("fade", &self.fade),
@@ -403,6 +473,101 @@ mod tests {
         assert!(settings.validate().is_ok());
     }
 
+    /// Settings as 0.2.0 stored them: `drawKeys` without `scissors`.
+    fn stored_0_2_0(change: impl FnOnce(&mut serde_json::Value)) -> Settings {
+        let mut json = serde_json::to_value(Settings::default()).unwrap();
+        let draw_keys = json["drawKeys"].as_object_mut().unwrap();
+        draw_keys.remove("scissors");
+        draw_keys.insert("clear".into(), serde_json::json!(["D", "Backspace"]));
+        change(&mut json);
+        migrate_stored(&mut json);
+        let settings: Settings = serde_json::from_value(json).unwrap();
+        assert_eq!(settings.validate(), Ok(()));
+        settings
+    }
+
+    #[test]
+    fn migrates_the_0_2_0_clear_default_to_scissors() {
+        let settings = stored_0_2_0(|_| {});
+        assert_eq!(settings.draw_keys.clear, keys(&["Backspace"]));
+        assert_eq!(settings.draw_keys.scissors, keys(&["D"]));
+    }
+
+    #[test]
+    fn gives_scissors_d_when_it_is_free() {
+        let settings = stored_0_2_0(|json| {
+            json["drawKeys"]["clear"] = serde_json::json!(["Delete"]);
+            json["defaultWidth"] = serde_json::json!(7);
+        });
+        assert_eq!(settings.draw_keys.clear, keys(&["Delete"]));
+        assert_eq!(settings.draw_keys.scissors, keys(&["D"]));
+        assert_eq!(settings.default_width, 7);
+    }
+
+    #[test]
+    fn leaves_scissors_unbound_when_d_is_taken() {
+        let settings = stored_0_2_0(|json| {
+            json["drawKeys"]["clear"] = serde_json::json!(["Backspace"]);
+            json["drawKeys"]["pen"] = serde_json::json!(["P", "D"]);
+        });
+        assert_eq!(settings.draw_keys.pen, keys(&["P", "D"]));
+        assert!(settings.draw_keys.scissors.is_empty());
+        let settings = stored_0_2_0(|json| {
+            json["drawKeys"]["clear"] = serde_json::json!(["D"]);
+        });
+        assert_eq!(settings.draw_keys.clear, keys(&["D"]));
+        assert!(settings.draw_keys.scissors.is_empty());
+    }
+
+    #[test]
+    fn keeps_clear_in_another_order_and_leaves_scissors_unbound() {
+        let settings = stored_0_2_0(|json| {
+            json["drawKeys"]["clear"] = serde_json::json!(["Backspace", "D"]);
+        });
+        assert_eq!(settings.draw_keys.clear, keys(&["Backspace", "D"]));
+        assert!(settings.draw_keys.scissors.is_empty());
+    }
+
+    #[test]
+    fn a_global_shortcut_with_d_and_a_modifier_does_not_block_scissors() {
+        let settings = stored_0_2_0(|json| {
+            json["drawKeys"]["clear"] = serde_json::json!(["Backspace"]);
+            json["shortcuts"]["clearAll"] = serde_json::json!("Alt+D");
+        });
+        assert_eq!(settings.draw_keys.scissors, keys(&["D"]));
+    }
+
+    #[test]
+    fn leaves_scissors_unbound_when_a_global_shortcut_is_d() {
+        let settings = stored_0_2_0(|json| {
+            json["drawKeys"]["clear"] = serde_json::json!(["Backspace"]);
+            json["shortcuts"]["clearAll"] = serde_json::json!("D");
+        });
+        assert!(settings.draw_keys.scissors.is_empty());
+    }
+
+    #[test]
+    fn migration_keeps_current_and_0_1_0_files_as_they_are() {
+        let mut json = serde_json::to_value(with(|s| s.draw_keys.scissors.clear())).unwrap();
+        let before = json.clone();
+        migrate_stored(&mut json);
+        assert_eq!(json, before);
+        let mut json = serde_json::to_value(Settings::default()).unwrap();
+        json.as_object_mut().unwrap().remove("drawKeys");
+        let before = json.clone();
+        migrate_stored(&mut json);
+        assert_eq!(json, before);
+        let settings: Settings = serde_json::from_value(json).unwrap();
+        assert_eq!(settings.draw_keys, DrawKeys::default());
+    }
+
+    #[test]
+    fn requires_scissors_outside_a_stored_file() {
+        let mut json = serde_json::to_value(Settings::default()).unwrap();
+        json["drawKeys"].as_object_mut().unwrap().remove("scissors");
+        assert!(serde_json::from_value::<Settings>(json).is_err());
+    }
+
     #[test]
     fn default_draw_keys_match_the_contract() {
         let json = serde_json::to_value(Settings::default()).unwrap();
@@ -411,10 +576,8 @@ mod tests {
             json["drawKeys"]["thinner"],
             serde_json::json!(["BracketLeft"])
         );
-        assert_eq!(
-            json["drawKeys"]["clear"],
-            serde_json::json!(["D", "Backspace"])
-        );
+        assert_eq!(json["drawKeys"]["clear"], serde_json::json!(["Backspace"]));
+        assert_eq!(json["drawKeys"]["scissors"], serde_json::json!(["D"]));
     }
 
     #[test]

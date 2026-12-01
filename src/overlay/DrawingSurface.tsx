@@ -1,7 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import type { Tool } from "../bridge";
 import { draftToShape, type Draft } from "../drawing/draft";
-import { expiredIds, hasFadingShapes } from "../drawing/fade";
+import { expiredIds, hasFadingShapes, shapeOpacity } from "../drawing/fade";
 import {
   clearCanvas,
   drawMarquee,
@@ -11,7 +18,9 @@ import {
 } from "../drawing/render";
 import { shapeBounds, translateShape } from "../drawing/selection";
 import type { InkStyle, Point, Shape, TextShape } from "../drawing/types";
+import { eraserDiameter } from "../drawing/erase";
 import { prepareCanvas } from "./canvasSetup";
+import { eraserCursor } from "./eraserCursor";
 import type { LivePreview } from "./pointerGestures";
 import { usePointerDrawing } from "./usePointerDrawing";
 import type { Viewport } from "./useViewport";
@@ -34,6 +43,7 @@ interface DrawingSurfaceProps {
   readonly onMove: (ids: ReadonlySet<string>, dx: number, dy: number) => void;
   readonly onDraftEnd: (draft: Draft) => void;
   readonly onErase: (ids: ReadonlySet<string>) => void;
+  readonly onCut: (pieces: ReadonlyMap<string, readonly Shape[]>) => void;
   readonly onExpire: (ids: ReadonlySet<string>) => void;
   readonly onTextRequest: (point: Point) => void;
   readonly onTextEdit: (shape: TextShape) => void;
@@ -85,8 +95,12 @@ export function DrawingSurface(props: DrawingSurfaceProps) {
   const repaintLive = useCallback(() => {
     const canvas = liveRef.current;
     const ctx = canvas && prepareCanvas(canvas, viewport);
-    if (ctx) paintLiveLayer(ctx, preview.current, shapes, selection);
-  }, [viewport, shapes, selection]);
+    if (ctx)
+      paintLiveLayer(ctx, preview.current, shapes, selection, {
+        now: performance.now(),
+        fadeMs,
+      });
+  }, [viewport, shapes, selection, fadeMs]);
 
   const paintLive = useCallback(
     (next: LivePreview | null) => {
@@ -99,7 +113,15 @@ export function DrawingSurface(props: DrawingSurfaceProps) {
   useEffect(() => paintInk(performance.now()), [paintInk]);
   // Shapes or the selection changed: repaint without dropping the gesture.
   useEffect(() => repaintLive(), [repaintLive]);
-  useFadeLoop(shapes, fadeMs, paintInk, onExpire);
+  // While the eraser's pieces are on the live layer they fade with the rest.
+  const paintFading = useCallback(
+    (now: number) => {
+      paintInk(now);
+      if (preview.current?.type === "rub") repaintLive();
+    },
+    [paintInk, repaintLive],
+  );
+  useFadeLoop(shapes, fadeMs, paintFading, onExpire);
 
   usePointerDrawing(liveRef, {
     active: props.active && !props.pointing,
@@ -112,6 +134,7 @@ export function DrawingSurface(props: DrawingSurfaceProps) {
     onMove: props.onMove,
     onDraftEnd: props.onDraftEnd,
     onErase: props.onErase,
+    onCut: props.onCut,
     onHide: setHidden,
     onTextRequest: props.onTextRequest,
     onTextEdit: props.onTextEdit,
@@ -134,6 +157,11 @@ export function DrawingSurface(props: DrawingSurfaceProps) {
               : ""
         }`}
         data-testid="input-canvas"
+        style={
+          {
+            "--eraser-cursor": eraserCursor(eraserDiameter(props.style.width)),
+          } as CSSProperties
+        }
       />
     </>
   );
@@ -144,11 +172,20 @@ function paintLiveLayer(
   preview: LivePreview | null,
   shapes: readonly Shape[],
   selection: ReadonlySet<string>,
+  fade: { readonly now: number; readonly fadeMs: number },
 ): void {
   clearCanvas(ctx);
   if (preview?.type === "draft")
     drawShape(ctx, draftToShape(preview.draft, DRAFT_ID, performance.now()));
   if (preview?.type === "marquee") drawMarquee(ctx, preview.rect);
+  // The eraser's originals are hidden on the ink layer; their pieces show here.
+  // Pieces of shapes that expired during the drag are not drawn.
+  if (preview?.type === "rub")
+    shapes.forEach((shape) => {
+      preview.pieces.get(shape.id)?.forEach((piece) => {
+        drawShape(ctx, piece, shapeOpacity(piece, fade.now, fade.fadeMs));
+      });
+    });
   const moving = preview?.type === "move" ? preview : null;
   shapes.forEach((shape) => {
     const moved = moving?.ids.has(shape.id) ?? false;

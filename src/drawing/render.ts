@@ -1,7 +1,7 @@
 import { shapeOpacity } from "./fade";
 import {
   arrowHead,
-  arrowHeadLength,
+  arrowShaftEnd,
   distance,
   hasPressureVariation,
   normalizeRect,
@@ -16,6 +16,7 @@ import type {
   BoxShape,
   FreehandShape,
   Point,
+  PolylineShape,
   PressurePoint,
   Rect,
   SegmentShape,
@@ -121,6 +122,24 @@ function drawFreehand(ctx: Ctx, shape: FreehandShape): void {
   ctx.stroke();
 }
 
+function drawPolyline(ctx: Ctx, shape: PolylineShape): void {
+  strokeStyle(ctx, shape.color, shape.width);
+  const [first, ...rest] = shape.points;
+  if (!first) return;
+  if (rest.length === 0) {
+    drawDot(ctx, first, shape.width);
+    return;
+  }
+  ctx.beginPath();
+  ctx.moveTo(first.x, first.y);
+  rest.forEach((point) => ctx.lineTo(point.x, point.y));
+  if (shape.filled) {
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.stroke();
+}
+
 function drawSegment(ctx: Ctx, shape: SegmentShape): void {
   strokeStyle(ctx, shape.color, shape.width);
   const { from, to } = shape;
@@ -132,18 +151,10 @@ function drawSegment(ctx: Ctx, shape: SegmentShape): void {
     return;
   }
   const [left, right] = arrowHead(from, to, shape.width);
-  const length = distance(from, to);
-  // Stop the shaft inside the head so its round cap does not poke out.
-  const shaftRatio =
-    length === 0
-      ? 0
-      : Math.max(0, 1 - arrowHeadLength(shape.width) / 2 / length);
+  const shaftEnd = arrowShaftEnd(from, to, shape.width);
   ctx.beginPath();
   ctx.moveTo(from.x, from.y);
-  ctx.lineTo(
-    from.x + (to.x - from.x) * shaftRatio,
-    from.y + (to.y - from.y) * shaftRatio,
-  );
+  ctx.lineTo(shaftEnd.x, shaftEnd.y);
   ctx.stroke();
   ctx.beginPath();
   ctx.moveTo(to.x, to.y);
@@ -195,6 +206,9 @@ export function drawShape(ctx: Ctx, shape: Shape, opacity = 1): void {
   switch (shape.kind) {
     case "freehand":
       drawFreehand(ctx, shape);
+      break;
+    case "polyline":
+      drawPolyline(ctx, shape);
       break;
     case "line":
     case "arrow":

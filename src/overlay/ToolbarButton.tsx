@@ -7,6 +7,8 @@ export const ICON_STROKE = 2;
 interface ToolbarButtonProps {
   readonly label: string;
   readonly shortcut?: string;
+  /** A second tooltip line saying what the button does. */
+  readonly description?: string;
   readonly pressed?: boolean;
   readonly disabled?: boolean;
   readonly onClick: () => void;
@@ -16,14 +18,16 @@ interface ToolbarButtonProps {
 export function ToolbarButton({
   label,
   shortcut,
+  description,
   pressed,
   disabled,
   onClick,
   children,
 }: ToolbarButtonProps) {
-  const title = shortcut
+  const named = shortcut
     ? t("common.withShortcut", { label, shortcut })
     : label;
+  const title = description ? `${named}\n${description}` : named;
   return (
     <button
       type="button"

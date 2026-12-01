@@ -5,6 +5,8 @@ import {
   startDraft,
   type Draft,
 } from "../drawing/draft";
+import { eraseAlong, eraserDiameter, eraserPath } from "../drawing/erase";
+import { createIdGenerator } from "../drawing/draft";
 import { hitAlongSegment, normalizePressure } from "../drawing/geometry";
 import { textAt } from "../drawing/selection";
 import type {
@@ -24,8 +26,11 @@ import {
   type SelectGesture,
 } from "./selectGestures";
 
-/** Radius of the eraser around the pointer, in CSS px. */
-export const ERASER_RADIUS = 12;
+/** Radius of the scissors around the pointer, in CSS px. */
+export const SCISSORS_RADIUS = 12;
+
+/** Ids for the pieces the eraser leaves; distinct from drawn shapes' ids. */
+const nextPieceId = createIdGenerator("piece");
 const PRIMARY_BUTTON = 0;
 
 export interface GestureOptions {
@@ -39,7 +44,10 @@ export interface GestureOptions {
   readonly onSelect: (ids: ReadonlySet<string>) => void;
   readonly onMove: (ids: ReadonlySet<string>, dx: number, dy: number) => void;
   readonly onDraftEnd: (draft: Draft) => void;
+  /** Scissors: remove these whole shapes. */
   readonly onErase: (ids: ReadonlySet<string>) => void;
+  /** Eraser: replace shapes (by id) with what is left of them. */
+  readonly onCut: (pieces: ReadonlyMap<string, readonly Shape[]>) => void;
   /** Shapes to leave out of the committed layer while a gesture shows them. */
   readonly onHide: (ids: ReadonlySet<string>) => void;
   readonly onTextRequest: (point: Point) => void;
@@ -58,7 +66,13 @@ export type LivePreview =
       readonly dx: number;
       readonly dy: number;
     }
-  | { readonly type: "marquee"; readonly rect: Rect };
+  | { readonly type: "marquee"; readonly rect: Rect }
+  /** What the eraser has left so far of the shapes it reached. */
+  | {
+      readonly type: "rub";
+      /** By original id, so pieces of shapes gone meanwhile can be left out. */
+      readonly pieces: ReadonlyMap<string, readonly Shape[]>;
+    };
 
 interface DraftGesture {
   readonly type: "draft";
@@ -66,17 +80,28 @@ interface DraftGesture {
   readonly draft: Draft;
 }
 
-interface EraseGesture {
-  readonly type: "erase";
+/** Scissors: whole shapes touched so far. */
+interface SnipGesture {
+  readonly type: "snip";
   readonly pointerId: number;
   readonly last: Point;
   readonly hits: ReadonlySet<string>;
 }
 
-type Gesture = DraftGesture | EraseGesture | SelectGesture;
+/** Eraser: what is left of each shape it reached, by original id. */
+interface RubGesture {
+  readonly type: "rub";
+  readonly pointerId: number;
+  readonly last: Point;
+  readonly radius: number;
+  readonly pieces: ReadonlyMap<string, readonly Shape[]>;
+}
+
+type Gesture = DraftGesture | SnipGesture | RubGesture | SelectGesture;
 
 function previewOf(gesture: Gesture | null): LivePreview | null {
-  if (!gesture || gesture.type === "erase") return null;
+  if (!gesture || gesture.type === "snip") return null;
+  if (gesture.type === "rub") return { type: "rub", pieces: gesture.pieces };
   if (gesture.type === "marquee")
     return gesture.rect ? { type: "marquee", rect: gesture.rect } : null;
   return gesture;
@@ -99,19 +124,19 @@ function samples(event: PointerEvent): PressurePoint[] {
   return (coalesced.length > 0 ? coalesced : [event]).map(toPoint);
 }
 
-/** Extends an eraser gesture along `points`; one drag is one erase. */
-export function eraseAlong(
-  gesture: EraseGesture,
+/** Extends a scissors gesture along `points`; one drag is one erase. */
+export function snipAlong(
+  gesture: SnipGesture,
   shapes: readonly Shape[],
   points: readonly Point[],
-): EraseGesture {
+): SnipGesture {
   const remaining = shapes.filter((shape) => !gesture.hits.has(shape.id));
   const swept = points.reduce(
     (acc, point) => ({
       last: point,
       hits: [
         ...acc.hits,
-        ...hitAlongSegment(remaining, acc.last, point, ERASER_RADIUS),
+        ...hitAlongSegment(remaining, acc.last, point, SCISSORS_RADIUS),
       ],
     }),
     { last: gesture.last, hits: [] as string[] },
@@ -122,6 +147,25 @@ export function eraseAlong(
     last: swept.last,
     hits: new Set([...gesture.hits, ...swept.hits]),
   };
+}
+
+/** Extends an eraser gesture along `points`, interpolating between them. */
+export function rubAlong(
+  gesture: RubGesture,
+  shapes: readonly Shape[],
+  points: readonly Point[],
+): RubGesture {
+  return points.reduce<RubGesture>((acc, point) => {
+    const centres = eraserPath(acc.last, point, acc.radius);
+    const pieces = eraseAlong(
+      shapes,
+      acc.pieces,
+      centres,
+      acc.radius,
+      nextPieceId,
+    );
+    return { ...acc, last: point, pieces };
+  }, gesture);
 }
 
 /**
@@ -154,20 +198,30 @@ export class PointerGestures {
       else opts.onTextRequest(point);
       return;
     }
-    if (opts.tool !== "eraser" && !isDraftTool(opts.tool)) return;
+    const tool = opts.tool;
+    if (tool !== "eraser" && tool !== "scissors" && !isDraftTool(tool)) return;
     this.element.setPointerCapture(event.pointerId);
-    if (opts.tool === "eraser") {
-      const start: EraseGesture = {
-        type: "erase",
+    if (tool === "scissors") {
+      const start: SnipGesture = {
+        type: "snip",
         pointerId: event.pointerId,
         last: point,
         hits: new Set(),
       };
-      const gesture = eraseAlong(start, opts.shapes, [point]);
+      const gesture = snipAlong(start, opts.shapes, [point]);
       this.gesture = gesture;
       opts.onHide(gesture.hits);
-    } else {
-      const draft = startDraft(opts.tool, point, opts.style);
+    } else if (tool === "eraser") {
+      const start: RubGesture = {
+        type: "rub",
+        pointerId: event.pointerId,
+        last: point,
+        radius: eraserDiameter(opts.style.width) / 2,
+        pieces: new Map(),
+      };
+      this.updateRub(rubAlong(start, opts.shapes, [point]));
+    } else if (isDraftTool(tool)) {
+      const draft = startDraft(tool, point, opts.style);
       this.gesture = { type: "draft", pointerId: event.pointerId, draft };
       this.schedulePaint();
     }
@@ -189,7 +243,11 @@ export class PointerGestures {
       this.updateDraft(extendDraft(gesture.draft, points, event.shiftKey));
       return;
     }
-    const next = eraseAlong(gesture, this.read().shapes, points);
+    if (gesture.type === "rub") {
+      this.updateRub(rubAlong(gesture, this.read().shapes, points));
+      return;
+    }
+    const next = snipAlong(gesture, this.read().shapes, points);
     this.gesture = next;
     if (next.hits !== gesture.hits) this.read().onHide(next.hits);
   };
@@ -249,6 +307,17 @@ export class PointerGestures {
     opts.onDrawingChange(true);
   }
 
+  /** The eraser's originals stay hidden while their pieces show live. */
+  private updateRub(next: RubGesture): void {
+    const previous = this.gesture;
+    this.gesture = next;
+    const grew =
+      previous?.type !== "rub" || previous.pieces.size !== next.pieces.size;
+    if (grew) this.read().onHide(new Set(next.pieces.keys()));
+    if (previous?.type !== "rub" || previous.pieces !== next.pieces)
+      this.schedulePaint();
+  }
+
   private updateDraft(draft: Draft): void {
     if (this.gesture?.type !== "draft") return;
     this.gesture = { ...this.gesture, draft };
@@ -269,8 +338,11 @@ export class PointerGestures {
       case "draft":
         opts.onDraftEnd(finished.draft);
         return;
-      case "erase":
+      case "snip":
         if (finished.hits.size > 0) opts.onErase(finished.hits);
+        return;
+      case "rub":
+        if (finished.pieces.size > 0) opts.onCut(finished.pieces);
         return;
       case "move":
         // A click on one of several selected shapes narrows to that shape.

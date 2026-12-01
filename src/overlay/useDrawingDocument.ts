@@ -10,6 +10,7 @@ import {
   redo,
   removeExpired,
   replaceShape,
+  replaceWithPieces,
   undo,
   type DrawingDocument,
 } from "../drawing/document";
@@ -19,6 +20,8 @@ export interface DocumentActions {
   add: (shape: Shape) => void;
   replace: (shape: Shape) => void;
   erase: (ids: ReadonlySet<string>) => void;
+  /** Swaps shapes for what the eraser left of them (by original id). */
+  cut: (pieces: ReadonlyMap<string, readonly Shape[]>) => void;
   move: (ids: ReadonlySet<string>, dx: number, dy: number) => void;
   expire: (ids: ReadonlySet<string>) => void;
   clear: () => void;
@@ -44,6 +47,7 @@ export function useDrawingDocument(): {
       add: (shape) => update((current) => addShape(current, shape)),
       replace: (shape) => update((current) => replaceShape(current, shape)),
       erase: (ids) => update((current) => eraseShapes(current, ids)),
+      cut: (pieces) => update((current) => replaceWithPieces(current, pieces)),
       move: (ids, dx, dy) =>
         update((current) => moveShapes(current, ids, dx, dy)),
       expire: (ids) => update((current) => removeExpired(current, ids)),

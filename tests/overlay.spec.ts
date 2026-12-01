@@ -67,17 +67,54 @@ test("a draw key changed in Settings takes effect right away", async ({
   await expect(rectangle).toHaveAttribute("aria-pressed", "true");
 });
 
-test("the eraser removes a whole stroke in one drag", async ({ page }) => {
+test("the scissors (D) remove a whole stroke in one drag", async ({ page }) => {
   await drag(page, { x: 200, y: 300 }, { x: 600, y: 300 });
   await expectInk(page);
 
-  await page.keyboard.press("e");
+  await page.keyboard.press("d");
+  await expect(page.getByRole("button", { name: "Scissors" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await drag(page, { x: 400, y: 200 }, { x: 400, y: 400 });
   await expectNoInk(page);
 
   // One erase drag is one undo step.
   await page.keyboard.press("ControlOrMeta+z");
   await expectInk(page);
+});
+
+test("the eraser (E) rubs out only where it passes", async ({ page }) => {
+  await drag(page, { x: 200, y: 300 }, { x: 600, y: 300 });
+  await expectInk(page);
+
+  await page.keyboard.press("e");
+  await expect(page.getByRole("button", { name: "Eraser" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  // A fast drag: few pointer events, the eraser still clears a clean band.
+  await drag(page, { x: 400, y: 150 }, { x: 400, y: 450 }, 2);
+
+  await expect.poll(() => inkAlphaAt(page, 400, 300)).toBe(0);
+  expect(await inkAlphaAt(page, 250, 300)).toBeGreaterThan(0);
+  expect(await inkAlphaAt(page, 550, 300)).toBeGreaterThan(0);
+
+  // One drag is one undo step and brings the stroke back whole.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(() => inkAlphaAt(page, 400, 300)).toBeGreaterThan(0);
+});
+
+test("the eraser pointer is a ring that follows the width", async ({
+  page,
+}) => {
+  const input = page.getByTestId("input-canvas");
+  await page.keyboard.press("e");
+  const cursor = () => input.evaluate((node) => getComputedStyle(node).cursor);
+  // Width 4 → 24 px ring, drawn on a 28 px image.
+  await expect.poll(cursor).toContain("width%3D'28'");
+  await page.keyboard.press("]");
+  await expect.poll(cursor).toContain("width%3D'34'");
 });
 
 test("typing text does not trigger tool shortcuts", async ({ page }) => {
@@ -204,7 +241,7 @@ test("leaving draw mode in the middle of a drag drops the stroke", async ({
   );
 });
 
-test("Space selects one stroke and D deletes only that one", async ({
+test("Space selects one stroke and Backspace deletes only that one", async ({
   page,
 }) => {
   await drag(page, { x: 200, y: 200 }, { x: 500, y: 200 });
@@ -215,7 +252,7 @@ test("Space selects one stroke and D deletes only that one", async ({
   await page.keyboard.down("Space");
   await page.mouse.click(350, 200);
   await page.keyboard.up("Space");
-  await page.keyboard.press("d");
+  await page.keyboard.press("Backspace");
 
   await expect.poll(() => inkAlphaAt(page, 350, 200)).toBe(0);
   expect(await inkAlphaAt(page, 350, 400)).toBeGreaterThan(0);
@@ -270,7 +307,7 @@ test("Space types a space while entering text", async ({ page }) => {
   await expect(editor).toHaveValue("a b");
 });
 
-test("drawing again drops the selection, and D then clears the screen", async ({
+test("drawing again drops the selection, and Backspace then clears the screen", async ({
   page,
 }) => {
   await drag(page, { x: 200, y: 200 }, { x: 500, y: 200 });
@@ -279,7 +316,11 @@ test("drawing again drops the selection, and D then clears the screen", async ({
   await page.keyboard.up("Space");
 
   await drag(page, { x: 200, y: 400 }, { x: 500, y: 400 });
+  // D picks the scissors now; it no longer clears.
   await page.keyboard.press("d");
+  expect(await inkAlphaAt(page, 350, 200)).toBeGreaterThan(0);
+  expect(await inkAlphaAt(page, 350, 400)).toBeGreaterThan(0);
+  await page.keyboard.press("Backspace");
 
   await expect.poll(() => inkAlphaAt(page, 350, 200)).toBe(0);
   expect(await inkAlphaAt(page, 350, 400)).toBe(0);

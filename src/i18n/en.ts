@@ -11,6 +11,9 @@ export const en = {
   "tool.ellipse": "Ellipse",
   "tool.text": "Text",
   "tool.eraser": "Eraser",
+  "tool.scissors": "Scissors",
+  "toolHint.eraser": "Rubs out the part of the ink it passes over",
+  "toolHint.scissors": "Deletes every whole stroke, shape or text it touches",
 
   "board.none": "Off",
   "board.white": "White",

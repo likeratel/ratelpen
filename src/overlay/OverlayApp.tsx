@@ -191,6 +191,7 @@ function ReadyOverlay(props: ReadyOverlayProps) {
         onMove={c.actions.move}
         onDraftEnd={c.ink.onDraftEnd}
         onErase={c.actions.erase}
+        onCut={c.actions.cut}
         onExpire={c.actions.expire}
         onTextRequest={c.ink.onTextRequest}
         onTextEdit={c.ink.onTextEdit}

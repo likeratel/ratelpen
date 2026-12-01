@@ -34,6 +34,7 @@ export function shapeBounds(shape: Shape): Rect {
   const half = paintedWidth(shape) / 2;
   switch (shape.kind) {
     case "freehand":
+    case "polyline":
       return padded(boundsOfPoints(shape.points), half);
     case "arrow":
       return padded(
@@ -124,6 +125,11 @@ export function translateShape(shape: Shape, dx: number, dy: number): Shape {
           x: point.x + dx,
           y: point.y + dy,
         })),
+      };
+    case "polyline":
+      return {
+        ...shape,
+        points: shape.points.map((point) => shifted(point, dx, dy)),
       };
     case "text":
       return { ...shape, at: shifted(shape.at, dx, dy) };

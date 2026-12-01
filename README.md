@@ -62,7 +62,8 @@ These work only in draw mode. The keys for tools, width, fading ink, spotlight, 
 | `R` | Rectangle |
 | `O` | Ellipse |
 | `T` | Text |
-| `E` | Eraser (removes whole shapes it touches) |
+| `E` | Eraser (rubs out only the ink it passes over; its size follows the width) |
+| `D` | Scissors (deletes every stroke, shape or text it touches, whole) |
 
 **Colour and width**
 
@@ -80,7 +81,7 @@ These work only in draw mode. The keys for tools, width, fading ink, spotlight, 
 | hold `Space` + drag a shape | Move the selection |
 | hold `Space` + drag on empty space | Select everything the rectangle touches |
 | hold `Space` + double-click a text | Edit that text |
-| `D` / `Backspace` | Delete the selection, or clear this screen when nothing is selected |
+| `Backspace` | Delete the selection, or clear this screen when nothing is selected |
 | `Cmd+Z` / `Ctrl+Z` | Undo |
 | `Shift+Cmd+Z` / `Shift+Ctrl+Z` | Redo |
 
@@ -99,9 +100,10 @@ These work only in draw mode. The keys for tools, width, fading ink, spotlight, 
 
 - **Pen and highlighter.** The pen follows pressure from a pen tablet; the highlighter is wide and see-through.
 - **Shapes.** Line, arrow, rectangle, ellipse.
+- **Eraser and scissors.** The eraser rubs out just the ink it passes over and leaves the rest as separate pieces; lines and shapes it cuts become freely movable pieces too, and text is left alone. Its size follows the width (`[` / `]`): `3 × width + 12` px across, between 16 and 96 px. The scissors delete every stroke, shape or text they touch, whole. Each drag is one undo step.
 - **Text.** Click where the text should go and type. `Enter` places it, `Shift+Enter` starts a new line, `Esc` cancels. To change a text later, click it with the text tool, or hold `Space` and double-click it from any tool.
-- **Select, move, delete.** Hold `Space` and click a stroke, shape or text to select it; a dashed frame marks it. Keep `Space` held and drag to move it, or press `D` to delete it. Moving and deleting are each one undo step.
-- **Several displays.** Each display gets its own drawing. Undo and `D` act on the display that has keyboard focus.
+- **Select, move, delete.** Hold `Space` and click a stroke, shape or text to select it; a dashed frame marks it. Keep `Space` held and drag to move it, or press `Backspace` to delete it. Moving and deleting are each one undo step.
+- **Several displays.** Each display gets its own drawing. Undo and `Backspace` act on the display that has keyboard focus.
 
 ### Colour
 
@@ -128,6 +130,7 @@ Open **Settings…** from the menu bar icon or the gear on the toolbar.
 
 - Global shortcuts: click a field and press the new combination. The ✕ button turns a shortcut off.
 - Drawing keys: up to two keys per action, with or without modifiers (`Alt+P`, `Shift+P`, `Cmd+K`). The ✕ button removes a key, and **Reset drawing keys to defaults** brings back the keys listed above. `Esc`, `Space`, `1`–`8`, undo/redo and the global shortcuts can't be used.
+  Coming from 0.2.0: if your clear keys were still `D` and `Backspace`, `D` now picks the scissors and `Backspace` alone clears; otherwise your keys stay and the scissors get `D` when it is free.
 - The eight palette colours, the default colour and width. The default colour applies until a tool has a colour of its own.
 - How long fading ink stays, and whether it is on by default.
 - Spotlight style and size.

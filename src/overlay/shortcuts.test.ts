@@ -31,9 +31,22 @@ function key(k: string, code: string, mods: Partial<KeyInput> = {}): KeyInput {
 }
 
 describe("draw-mode keys", () => {
-  it("D clears, also through an IME", () => {
-    expect(actionForKey(key("d", "KeyD"))).toEqual({ type: "clear" });
-    expect(actionForKey(key("ㅇ", "KeyD"))).toEqual({ type: "clear" });
+  it("D picks the scissors, also through an IME, and Backspace clears", () => {
+    expect(actionForKey(key("d", "KeyD"))).toEqual({
+      type: "tool",
+      tool: "scissors",
+    });
+    expect(actionForKey(key("ㅇ", "KeyD"))).toEqual({
+      type: "tool",
+      tool: "scissors",
+    });
+    expect(actionForKey(key("e", "KeyE"))).toEqual({
+      type: "tool",
+      tool: "eraser",
+    });
+    expect(actionForKey(key("Backspace", "Backspace"))).toEqual({
+      type: "clear",
+    });
   });
 
   it("maps tool letters, also through an IME or another layout", () => {
@@ -82,9 +95,9 @@ describe("draw-mode keys", () => {
   });
 
   it("keeps bare keys working with Shift held", () => {
-    expect(actionForKey(key("D", "KeyD", { shiftKey: true }))).toEqual({
-      type: "clear",
-    });
+    expect(
+      actionForKey(key("Backspace", "Backspace", { shiftKey: true })),
+    ).toEqual({ type: "clear" });
     expect(actionForKey(key("{", "BracketLeft", { shiftKey: true }))).toEqual({
       type: "width",
       direction: -1,

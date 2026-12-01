@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::settings::Settings;
+use crate::settings::{migrate_stored, Settings};
 
 pub const SETTINGS_FILE: &str = "settings.json";
 /// Settings are a few hundred bytes; anything far larger is not ours.
@@ -55,7 +55,11 @@ pub fn load(path: &Path) -> (Settings, LoadOutcome) {
 }
 
 fn parse(text: &str) -> (Settings, LoadOutcome) {
-    let settings = match serde_json::from_str::<Settings>(text) {
+    let parsed = serde_json::from_str::<serde_json::Value>(text).and_then(|mut value| {
+        migrate_stored(&mut value);
+        serde_json::from_value::<Settings>(value)
+    });
+    let settings = match parsed {
         Ok(settings) => settings,
         Err(error) => return (Settings::default(), LoadOutcome::Corrupt(error.to_string())),
     };
@@ -128,5 +132,22 @@ mod tests {
         let (settings, outcome) = parse(&json.to_string());
         assert_eq!(settings, Settings::default());
         assert!(matches!(outcome, LoadOutcome::Invalid(_)));
+    }
+
+    #[test]
+    fn a_0_2_0_file_loads_with_scissors_added() {
+        let mut json = serde_json::to_value(Settings {
+            fade_seconds: 9,
+            ..Settings::default()
+        })
+        .unwrap();
+        let draw_keys = json["drawKeys"].as_object_mut().unwrap();
+        draw_keys.remove("scissors");
+        draw_keys.insert("clear".into(), serde_json::json!(["D", "Backspace"]));
+        let (settings, outcome) = parse(&json.to_string());
+        assert_eq!(outcome, LoadOutcome::Loaded);
+        assert_eq!(settings.fade_seconds, 9);
+        assert_eq!(settings.draw_keys.scissors, vec!["D".to_string()]);
+        assert_eq!(settings.draw_keys.clear, vec!["Backspace".to_string()]);
     }
 }

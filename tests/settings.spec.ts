@@ -121,3 +121,17 @@ test("removes a drawing key with its clear button", async ({ page }) => {
     page.getByLabel("Fading ink, key 1", { exact: true }),
   ).toHaveValue("");
 });
+
+test("lists the scissors and clear keys", async ({ page }) => {
+  await expect(page.getByLabel("Scissors, key 1", { exact: true })).toHaveValue(
+    "D",
+  );
+  await expect(page.getByLabel("Eraser, key 1", { exact: true })).toHaveValue(
+    "E",
+  );
+  const clear = page.getByLabel(
+    "Delete the selection, or clear this screen, key 2",
+    { exact: true },
+  );
+  await expect(clear).toHaveValue("");
+});

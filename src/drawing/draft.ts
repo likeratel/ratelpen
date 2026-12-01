@@ -120,7 +120,7 @@ export function finishDraft(
   createdAt: number,
 ): Shape | null {
   const shape = draftToShape(draft, id, createdAt);
-  if (shape.kind === "text") return shape;
+  if (shape.kind === "text" || shape.kind === "polyline") return shape;
   if (shape.kind === "freehand") {
     // A tap is shown as a ring by the overlay and leaves no dot behind.
     const start = shape.points[0];

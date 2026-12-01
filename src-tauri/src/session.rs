@@ -17,7 +17,10 @@ pub enum Tool {
     Rect,
     Ellipse,
     Text,
+    /// Rubs out the part of the ink it passes over.
     Eraser,
+    /// Removes every whole shape it touches.
+    Scissors,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -150,6 +153,14 @@ mod tests {
         assert_eq!(next.tool, Tool::Arrow);
         assert_eq!(next.width, 12);
         assert_eq!(next.color, session().color);
+    }
+
+    #[test]
+    fn accepts_the_scissors_tool() {
+        let next = session()
+            .apply(&patch(serde_json::json!({"tool": "scissors"})).unwrap())
+            .unwrap();
+        assert_eq!(next.tool, Tool::Scissors);
     }
 
     #[test]

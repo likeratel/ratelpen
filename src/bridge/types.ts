@@ -12,6 +12,7 @@ export const TOOLS = [
   "ellipse",
   "text",
   "eraser",
+  "scissors",
 ] as const;
 export const BOARDS = ["none", "white", "black"] as const;
 export const SPOTLIGHT_STYLES = ["halo", "focus"] as const;
@@ -66,6 +67,7 @@ export const DRAW_KEY_ACTIONS = [
   "ellipse",
   "text",
   "eraser",
+  "scissors",
   "thinner",
   "thicker",
   "fade",
@@ -88,6 +90,7 @@ export const drawKeysSchema = z.object({
   ellipse: drawKeyListSchema,
   text: drawKeyListSchema,
   eraser: drawKeyListSchema,
+  scissors: drawKeyListSchema,
   thinner: drawKeyListSchema,
   thicker: drawKeyListSchema,
   fade: drawKeyListSchema,
@@ -177,12 +180,13 @@ export const DEFAULT_DRAW_KEYS: DrawKeys = {
   ellipse: ["O"],
   text: ["T"],
   eraser: ["E"],
+  scissors: ["D"],
   thinner: ["BracketLeft"],
   thicker: ["BracketRight"],
   fade: ["F"],
   spotlight: ["S"],
   board: ["B"],
-  clear: ["D", "Backspace"],
+  clear: ["Backspace"],
 };
 
 export const DEFAULT_SETTINGS: Settings = {

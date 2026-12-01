@@ -15,8 +15,9 @@ describe("colours per tool", () => {
     );
   });
 
-  it("never gives the eraser a colour", () => {
+  it("never gives the eraser or the scissors a colour", () => {
     expect(rememberColor({}, "eraser", "#123456")).toEqual({});
+    expect(rememberColor({}, "scissors", "#123456")).toEqual({});
     const viaEraser = switchTool(
       { pen: "#ff0000" },
       "eraser",

@@ -14,6 +14,7 @@ import {
   Plus,
   Presentation,
   Redo2,
+  Scissors,
   Settings as SettingsIcon,
   Slash,
   Square,
@@ -53,6 +54,7 @@ const TOOL_ICONS: Readonly<Record<Tool, LucideIcon>> = {
   ellipse: Circle,
   text: Type,
   eraser: Eraser,
+  scissors: Scissors,
 };
 
 interface ToolbarProps {
@@ -98,6 +100,11 @@ function ToolButtons(props: {
           key={item}
           label={t(`tool.${item}`)}
           shortcut={keyLabel(item)}
+          description={
+            item === "eraser" || item === "scissors"
+              ? t(`toolHint.${item}`)
+              : undefined
+          }
           pressed={tool === item}
           onClick={() => onAction({ type: "tool", tool: item })}
         >
