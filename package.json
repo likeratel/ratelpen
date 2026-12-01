@@ -1,7 +1,7 @@
 {
   "name": "ratelpen",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "license": "MIT",
   "description": "Draw on top of your screen while presenting, sharing or recording. A menu bar and system tray annotation tool built with Tauri 2, React, and Rust.",
   "repository": {
