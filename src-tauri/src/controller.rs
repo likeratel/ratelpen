@@ -19,7 +19,7 @@ use std::{
 };
 
 use crate::platform::{LockConfig, LockOutcome};
-use crate::settings::ShortcutAction;
+use crate::settings::{ExitDrawings, ShortcutAction};
 use crate::shortcuts::ShortcutRegistry;
 use crate::{
     cursor::CursorTracker,
@@ -115,6 +115,21 @@ pub async fn clear_all(app: AppHandle) -> IpcResult<()> {
     Ok(())
 }
 
+/// After a settings change, shows or hides the overlays for the drawing
+/// rule now in force (e.g. `keep` while drawings are hidden brings them back).
+pub async fn settings_applied(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let _transition = state.transitions.lock().await;
+    let session = state.session();
+    let exit = state.settings().exit_drawings;
+    if !session.active && overlay::shows_content_when_off(state.has_content(), exit) {
+        if let Err(error) = overlay::show_passive(app) {
+            log::error!("The kept drawings could not be shown: {error}");
+        }
+    }
+    hide_if_unneeded(app, &session);
+}
+
 pub async fn report_content(app: &AppHandle, label: &str, has_content: bool) -> IpcResult<()> {
     if !overlay::is_overlay(label) {
         return Err(IpcError::new(
@@ -127,8 +142,10 @@ pub async fn report_content(app: &AppHandle, label: &str, has_content: bool) -> 
     state.set_content(label, has_content);
     let session = state.session();
     // Text typed just before leaving draw mode is committed after the
-    // overlays were hidden; bring them back so it stays visible.
-    if has_content && !session.active {
+    // overlays were hidden; bring them back so it stays visible, unless the
+    // drawings are meant to be out of sight while draw mode is off.
+    let exit = state.settings().exit_drawings;
+    if !session.active && overlay::shows_content_when_off(has_content, exit) {
         if let Err(error) = overlay::show_passive(app) {
             log::error!("The overlays could not be shown again: {error}");
         }
@@ -191,7 +208,9 @@ fn deactivate(app: &AppHandle, focus: FocusReturn) {
     if let Err(error) = overlay::make_click_through(app) {
         log::error!("Leaving draw mode left an overlay taking input: {error}");
     }
-    if state.settings().clear_on_exit {
+    // `Hide` keeps every drawing in its overlay; the overlays go out of
+    // sight in `hide_if_unneeded` and the web view keeps the ink hidden too.
+    if state.settings().exit_drawings == ExitDrawings::Clear {
         send_clear(app);
     }
     let previous = state.take_focus();
@@ -295,8 +314,10 @@ fn show_for_spotlight(app: &AppHandle) -> IpcResult<()> {
 }
 
 fn hide_if_unneeded(app: &AppHandle, session: &Session) {
-    let has_content = app.state::<AppState>().has_content();
-    if overlay::should_hide(session.active, session.spotlight, has_content) {
+    let state = app.state::<AppState>();
+    let has_content = state.has_content();
+    let exit = state.settings().exit_drawings;
+    if overlay::should_hide(session.active, session.spotlight, has_content, exit) {
         if let Err(error) = overlay::hide_all(app) {
             log::error!("Overlays could not be hidden: {error}");
         }

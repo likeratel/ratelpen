@@ -16,6 +16,8 @@ export const TOOLS = [
 ] as const;
 export const BOARDS = ["none", "white", "black"] as const;
 export const SPOTLIGHT_STYLES = ["halo", "focus"] as const;
+/** What leaving draw mode does to the drawings (CONTRACT.md, Settings). */
+export const EXIT_DRAWINGS = ["clear", "hide", "keep"] as const;
 export const PLATFORMS = ["macos", "windows", "linux"] as const;
 export const CAPTURE_DESTINATIONS = ["file", "clipboard"] as const;
 
@@ -30,6 +32,7 @@ export const PALETTE_SIZE = 8;
 export const toolSchema = z.enum(TOOLS);
 export const boardSchema = z.enum(BOARDS);
 export const spotlightStyleSchema = z.enum(SPOTLIGHT_STYLES);
+export const exitDrawingsSchema = z.enum(EXIT_DRAWINGS);
 export const platformSchema = z.enum(PLATFORMS);
 export const captureDestinationSchema = z.enum(CAPTURE_DESTINATIONS);
 
@@ -114,7 +117,7 @@ export const settingsSchema = z.object({
     .int()
     .min(SPOTLIGHT_RADIUS_MIN)
     .max(SPOTLIGHT_RADIUS_MAX),
-  clearOnExit: z.boolean(),
+  exitDrawings: exitDrawingsSchema,
   launchAtLogin: z.boolean(),
   lockWhileDrawing: z.boolean(),
 });
@@ -146,6 +149,7 @@ export const cursorSchema = z
 export type Tool = z.infer<typeof toolSchema>;
 export type Board = z.infer<typeof boardSchema>;
 export type SpotlightStyle = z.infer<typeof spotlightStyleSchema>;
+export type ExitDrawings = z.infer<typeof exitDrawingsSchema>;
 export type Platform = z.infer<typeof platformSchema>;
 export type CaptureDestination = z.infer<typeof captureDestinationSchema>;
 export type Session = z.infer<typeof sessionSchema>;
@@ -204,7 +208,7 @@ export const DEFAULT_SETTINGS: Settings = {
   fadeByDefault: false,
   spotlightStyle: "focus",
   spotlightRadius: 60,
-  clearOnExit: true,
+  exitDrawings: "hide",
   launchAtLogin: false,
   lockWhileDrawing: true,
 };

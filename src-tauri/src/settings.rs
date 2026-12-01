@@ -30,6 +30,19 @@ const DEFAULT_TOGGLE_DRAW: &str = "Alt+Shift+D";
 const DEFAULT_CLEAR_ALL: &str = "Alt+Shift+C";
 const DEFAULT_TOGGLE_SPOTLIGHT: &str = "Alt+Shift+S";
 
+/// What happens to the drawings when draw mode is turned off.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ExitDrawings {
+    /// Every overlay is cleared.
+    Clear,
+    /// The drawings stay in memory, out of sight, until draw mode is on again.
+    #[default]
+    Hide,
+    /// The drawings stay on screen; clicks pass through them.
+    Keep,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SpotlightStyle {
@@ -72,7 +85,11 @@ const DEFAULT_SCISSORS_KEY: &str = "D";
 /// `drawKeys.clear` as 0.2.0 wrote it by default.
 const CLEAR_KEYS_0_2_0: [&str; 2] = ["D", "Backspace"];
 
-/// Brings a stored settings file up to date before it is parsed. Files from
+/// `clearOnExit` as 0.1.0 to 0.3.0 stored it.
+const LEGACY_CLEAR_ON_EXIT: &str = "clearOnExit";
+
+/// Brings a stored settings file up to date before it is parsed. Files up to
+/// 0.3.0 have `clearOnExit`, which becomes `exitDrawings`. Files from
 /// 0.2.0 have `drawKeys` without `scissors`: when `clear` is still the 0.2.0
 /// default its `D` moves to the scissors; otherwise the scissors get `D` only
 /// if no other draw key or global shortcut uses it. Anything unexpected is
@@ -81,6 +98,33 @@ pub fn migrate_stored(value: &mut serde_json::Value) {
     let Some(settings) = value.as_object_mut() else {
         return;
     };
+    migrate_exit_drawings(settings);
+    migrate_draw_keys(settings);
+}
+
+/// Up to 0.3.0 a boolean `clearOnExit` said whether leaving draw mode clears
+/// the drawings. `true` becomes `"hide"` (they no longer get lost) and `false`
+/// `"keep"`. A value that is not a boolean is left for parsing to reject.
+fn migrate_exit_drawings(settings: &mut serde_json::Map<String, serde_json::Value>) {
+    let Some(clear) = settings
+        .get(LEGACY_CLEAR_ON_EXIT)
+        .and_then(serde_json::Value::as_bool)
+    else {
+        return;
+    };
+    settings.remove(LEGACY_CLEAR_ON_EXIT);
+    let exit = if clear {
+        ExitDrawings::Hide
+    } else {
+        ExitDrawings::Keep
+    };
+    if !settings.contains_key("exitDrawings") {
+        settings.insert("exitDrawings".into(), serde_json::json!(exit));
+    }
+}
+
+/// Files from 0.2.0 have `drawKeys` without `scissors`; see `migrate_stored`.
+fn migrate_draw_keys(settings: &mut serde_json::Map<String, serde_json::Value>) {
     let globals: Vec<String> = settings
         .get("shortcuts")
         .and_then(serde_json::Value::as_object)
@@ -335,7 +379,9 @@ pub struct Settings {
     pub fade_by_default: bool,
     pub spotlight_style: SpotlightStyle,
     pub spotlight_radius: u32,
-    pub clear_on_exit: bool,
+    /// Replaced `clearOnExit` after 0.3.0; a file without either gets `hide`.
+    #[serde(default)]
+    pub exit_drawings: ExitDrawings,
     pub launch_at_login: bool,
     /// Added after 0.1.0; a settings file without it keeps working.
     #[serde(default = "enabled")]
@@ -366,7 +412,7 @@ impl Default for Settings {
             fade_by_default: false,
             spotlight_style: SpotlightStyle::Focus,
             spotlight_radius: DEFAULT_SPOTLIGHT_RADIUS,
-            clear_on_exit: true,
+            exit_drawings: ExitDrawings::Hide,
             launch_at_login: false,
             lock_while_drawing: true,
         }
@@ -566,6 +612,91 @@ mod tests {
         let mut json = serde_json::to_value(Settings::default()).unwrap();
         json["drawKeys"].as_object_mut().unwrap().remove("scissors");
         assert!(serde_json::from_value::<Settings>(json).is_err());
+    }
+
+    /// A stored file the way an older version wrote it: `clearOnExit` instead
+    /// of `exitDrawings`, then `change` for the version's other differences.
+    fn stored_legacy(
+        clear_on_exit: serde_json::Value,
+        change: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>),
+    ) -> Result<Settings, serde_json::Error> {
+        let mut json = serde_json::to_value(Settings::default()).unwrap();
+        let object = json.as_object_mut().unwrap();
+        object.remove("exitDrawings");
+        object.insert("clearOnExit".into(), clear_on_exit);
+        change(object);
+        migrate_stored(&mut json);
+        serde_json::from_value(json)
+    }
+
+    #[test]
+    fn clear_on_exit_true_becomes_hide_and_false_becomes_keep() {
+        let hide = stored_legacy(serde_json::json!(true), |_| {}).unwrap();
+        assert_eq!(hide.exit_drawings, ExitDrawings::Hide);
+        let keep = stored_legacy(serde_json::json!(false), |_| {}).unwrap();
+        assert_eq!(keep.exit_drawings, ExitDrawings::Keep);
+    }
+
+    #[test]
+    fn migrates_0_1_0_and_0_2_0_files_as_well() {
+        // 0.1.0: no drawKeys and no lockWhileDrawing.
+        let v010 = stored_legacy(serde_json::json!(false), |object| {
+            object.remove("drawKeys");
+            object.remove("lockWhileDrawing");
+        })
+        .unwrap();
+        assert_eq!(v010.exit_drawings, ExitDrawings::Keep);
+        assert_eq!(v010.draw_keys, DrawKeys::default());
+        assert_eq!(v010.validate(), Ok(()));
+        // 0.2.0: drawKeys without scissors, clear still D and Backspace.
+        let v020 = stored_legacy(serde_json::json!(true), |object| {
+            let draw_keys = object["drawKeys"].as_object_mut().unwrap();
+            draw_keys.remove("scissors");
+            draw_keys.insert("clear".into(), serde_json::json!(["D", "Backspace"]));
+        })
+        .unwrap();
+        assert_eq!(v020.exit_drawings, ExitDrawings::Hide);
+        assert_eq!(v020.draw_keys.scissors, keys(&["D"]));
+        assert_eq!(v020.validate(), Ok(()));
+    }
+
+    #[test]
+    fn a_file_without_either_field_gets_hide() {
+        let mut json = serde_json::to_value(Settings::default()).unwrap();
+        json.as_object_mut().unwrap().remove("exitDrawings");
+        migrate_stored(&mut json);
+        let settings: Settings = serde_json::from_value(json).unwrap();
+        assert_eq!(settings.exit_drawings, ExitDrawings::Hide);
+    }
+
+    #[test]
+    fn an_existing_exit_drawings_wins_over_a_leftover_clear_on_exit() {
+        let mut json =
+            serde_json::to_value(with(|s| s.exit_drawings = ExitDrawings::Clear)).unwrap();
+        json["clearOnExit"] = serde_json::json!(false);
+        migrate_stored(&mut json);
+        let settings: Settings = serde_json::from_value(json).unwrap();
+        assert_eq!(settings.exit_drawings, ExitDrawings::Clear);
+    }
+
+    #[test]
+    fn rejects_clear_on_exit_outside_a_stored_file_and_odd_values() {
+        let mut json = serde_json::to_value(Settings::default()).unwrap();
+        json["clearOnExit"] = serde_json::json!(true);
+        assert!(serde_json::from_value::<Settings>(json).is_err());
+        assert!(stored_legacy(serde_json::json!("yes"), |_| {}).is_err());
+        let mut json = serde_json::to_value(Settings::default()).unwrap();
+        json["exitDrawings"] = serde_json::json!("fade");
+        assert!(serde_json::from_value::<Settings>(json).is_err());
+    }
+
+    #[test]
+    fn exit_drawings_is_written_in_lower_case() {
+        let json = serde_json::to_value(Settings::default()).unwrap();
+        assert_eq!(json["exitDrawings"], "hide");
+        assert!(json.get("clearOnExit").is_none());
+        let keep = serde_json::to_value(with(|s| s.exit_drawings = ExitDrawings::Keep)).unwrap();
+        assert_eq!(keep["exitDrawings"], "keep");
     }
 
     #[test]

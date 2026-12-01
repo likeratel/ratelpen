@@ -21,6 +21,7 @@ Each overlay keeps its own drawing. Session state (tool, colour, …) is shared 
 type Tool = "pen" | "highlighter" | "line" | "arrow" | "rect" | "ellipse" | "text" | "eraser" | "scissors";
 type Board = "none" | "white" | "black";
 type SpotlightStyle = "halo" | "focus";
+type ExitDrawings = "clear" | "hide" | "keep";
 
 interface Session {            // not persisted; reset on launch from Settings defaults
   active: boolean;             // draw mode: overlays take input. false = click-through
@@ -47,7 +48,7 @@ interface Settings {           // persisted as settings.json in the app config d
   fadeByDefault: boolean;
   spotlightStyle: SpotlightStyle;
   spotlightRadius: number;     // 20..=300, logical px
-  clearOnExit: boolean;        // default true: clear every overlay when draw mode is turned off
+  exitDrawings: ExitDrawings;  // what leaving draw mode does to the drawings; default "hide" (see below)
   launchAtLogin: boolean;
   lockWhileDrawing: boolean;   // default true; optional in a stored file (added after 0.1.0)
 }
@@ -97,18 +98,22 @@ Default draw keys: pen `P`, highlighter `H`, line `L`, arrow `A`, rect `R`, elli
 eraser `E`, scissors `D`, thinner `BracketLeft`, thicker `BracketRight`, fade `F`, spotlight `S`,
 board `B`, clear `Backspace`.
 
+Default colour `#ff3b30`, width `4`, fade `5`s off, spotlight style `focus`, radius `60`,
+`exitDrawings` `hide`.
+
 ### Migration of stored settings
 
 The core migrates `settings.json` before parsing it; a migrated file is never replaced by defaults:
 
+- `clearOnExit` (0.1.0 to 0.3.0) becomes `exitDrawings`: `true` → `"hide"`, `false` → `"keep"`. A file
+  with neither gets `"hide"`.
 - no `drawKeys` (0.1.0): the default draw keys.
 - `drawKeys` without `scissors` (0.2.0): if `clear` is exactly `["D", "Backspace"]` (the 0.2.0
   default) it becomes `["Backspace"]` and `scissors` gets `["D"]`. Otherwise `scissors` gets `["D"]`
   when no other draw key and no global shortcut is `D`, and `[]` when one is.
 
 The migrated settings are written back the next time settings are saved. Over IPC, `scissors` is
-required like every other action.
-Default colour `#ff3b30`, width `4`, fade `5`s off, spotlight style `focus`, radius `60`.
+required like every other action. Over IPC `clearOnExit` is an unknown field and is rejected.
 
 ## Commands (UI → core)
 
@@ -117,7 +122,7 @@ Default colour `#ff3b30`, width `4`, fade `5`s off, spotlight style `focus`, rad
 | `get_bootstrap` | – | `Bootstrap` | |
 | `update_session` | `{ patch: Partial<Session> }` | `Session` | Validates every field, applies side effects (click-through, focus, cursor tracking), emits `session-changed`. |
 | `save_settings` | `{ settings: Settings }` | `Settings` | Validates, re-registers global shortcuts, applies launch at login, persists, emits `settings-changed`. Unchanged shortcuts that failed earlier are only retried and never fail the call. On a new or changed shortcut that cannot be registered: rejects with `code: "shortcut_unavailable"` and leaves the previous settings in force. |
-| `report_content` | `{ hasContent: boolean }` | – | Called by an overlay when it goes from empty to non-empty or back. The core hides overlays only when draw mode is off, spotlight is off and no overlay has content, and shows them again (click-through) when content is reported while draw mode is off. |
+| `report_content` | `{ hasContent: boolean }` | – | Called by an overlay when it goes from empty to non-empty or back. The core hides overlays when draw mode is off and spotlight is off, unless `exitDrawings` is `keep` and some overlay has content. With `keep` it also shows them again (click-through) when content is reported while draw mode is off. See Leaving draw mode. |
 | `capture_screen` | `{ destination: "file" \| "clipboard" }` | `{ path: string \| null }` | Captures the monitor of the calling overlay, annotations included. `file` writes `ratelpen-YYYYMMDD-HHMMSS.png` into the user's Pictures folder under `ratelpen/`. Rejects with `code: "capture_permission"` when screen recording is not permitted, `code: "capture_failed"` otherwise. A second capture within the same second gets a `-2`, `-3`, … suffix; files are never overwritten. A call made while another capture is running is rejected with `capture_failed`. The UI hides its toolbar before calling. |
 | `open_settings` | – | – | Turns draw mode off and shows the settings window. |
 | `quit_app` | – | – | |
@@ -153,6 +158,21 @@ Holding `Shift` while dragging constrains lines to 45° steps and rectangles/ell
 Double-clicking a text while `Space` is held, or clicking it with the text tool, opens it for editing.
 While `session.spotlight` is on, the overlay draws nothing and shows no tool as selected; choosing a
 tool sends `{ tool, spotlight: false }`.
+
+## Leaving draw mode
+
+`settings.exitDrawings` decides what happens to the drawings when draw mode is turned off:
+
+- `clear`: the core sends `overlay-command { type: "clear" }` to every overlay.
+- `hide` (default): every overlay keeps its drawing and its undo history in memory. While draw mode is
+  off the overlay does not show its ink, also not while the spotlight is on, and the core hides the
+  overlay windows unless the spotlight needs them. Turning draw mode on shows the drawings again,
+  unchanged. Fading ink keeps its timers and may expire while hidden. The `clearAll` shortcut and the
+  tray's Clear All still clear hidden drawings.
+- `keep`: the drawings stay on screen, click-through, until cleared.
+
+Saving settings re-applies this rule right away (e.g. switching to `keep` while drawings are hidden
+shows them). Capturing only happens in draw mode, so it is unaffected.
 
 ## Eraser and scissors
 

@@ -43,6 +43,18 @@ describe("fake bridge", () => {
     ).rejects.toMatchObject({ code: "invalid_settings" });
   });
 
+  it("clears the overlays on leaving draw mode only with clear", async () => {
+    const bridge = createFakeBridge();
+    const commands: string[] = [];
+    await bridge.onOverlayCommand((command) => commands.push(command.type));
+    await bridge.updateSession({ active: false });
+    expect(commands).toEqual([]);
+    await bridge.updateSession({ active: true });
+    bridge.controls.setSettings({ exitDrawings: "clear" });
+    await bridge.updateSession({ active: false });
+    expect(commands).toEqual(["clear"]);
+  });
+
   it("captures without a path", async () => {
     await expect(createFakeBridge().captureScreen("file")).resolves.toEqual({
       path: null,

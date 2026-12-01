@@ -18,6 +18,7 @@ import {
   type ToastMessage,
 } from "../shared/useToast";
 import { DrawingSurface } from "./DrawingSurface";
+import { drawingsVisible } from "./exitDrawings";
 import { BoardLayer, SpotlightLayer, Toast } from "./Layers";
 import { TapRipples } from "./TapRipples";
 import { TextEditor } from "./TextEditor";
@@ -175,7 +176,13 @@ function ReadyOverlay(props: ReadyOverlayProps) {
   const { text } = c.ink;
 
   return (
-    <div className={`overlay ${session.active ? "is-active" : "is-passive"}`}>
+    <div
+      className={`overlay ${session.active ? "is-active" : "is-passive"}${
+        drawingsVisible(session.active, settings.exitDrawings)
+          ? ""
+          : " drawings-hidden"
+      }`}
+    >
       <BoardLayer board={session.board} />
       <DrawingSurface
         viewport={viewport}

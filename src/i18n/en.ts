@@ -107,7 +107,10 @@ export const en = {
   "settings.spotlightRadius": "Radius (px)",
 
   "settings.general": "General",
-  "settings.clearOnExit": "Clear drawings when leaving draw mode",
+  "settings.exitDrawings": "When leaving draw mode",
+  "settings.exitDrawings.clear": "Clear the drawings",
+  "settings.exitDrawings.hide": "Hide them until you draw again",
+  "settings.exitDrawings.keep": "Keep them on screen",
   "settings.lockWhileDrawing":
     "Lock the keyboard while drawing: no app switching, Mission Control or other shortcuts (macOS, needs the Accessibility permission)",
   "settings.launchAtLogin": "Open ratelpen at login",

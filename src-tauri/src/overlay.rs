@@ -9,6 +9,7 @@ use crate::{
     error::{window_error, IpcResult},
     geometry::{DesktopSpace, MonitorFrame},
     platform,
+    settings::ExitDrawings,
     state::{AppState, OverlayLayout},
 };
 
@@ -27,9 +28,16 @@ pub fn is_overlay(label: &str) -> bool {
         .is_some_and(|index| !index.is_empty() && index.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
-/// Overlays are hidden only when nothing needs them on screen.
-pub fn should_hide(active: bool, spotlight: bool, has_content: bool) -> bool {
-    !active && !spotlight && !has_content
+/// Whether drawings stay on screen (click-through) while draw mode is off:
+/// only when the user keeps them there. Hidden drawings wait off screen.
+pub fn shows_content_when_off(has_content: bool, exit: ExitDrawings) -> bool {
+    has_content && exit == ExitDrawings::Keep
+}
+
+/// Overlays are hidden only when nothing needs them on screen: not draw
+/// mode, not the spotlight and no drawing that is kept visible.
+pub fn should_hide(active: bool, spotlight: bool, has_content: bool, exit: ExitDrawings) -> bool {
+    !active && !spotlight && !shows_content_when_off(has_content, exit)
 }
 
 pub fn overlay_windows(app: &AppHandle) -> Vec<WebviewWindow> {
@@ -246,9 +254,22 @@ mod tests {
 
     #[test]
     fn hides_only_when_nothing_needs_the_overlay() {
-        assert!(should_hide(false, false, false));
-        assert!(!should_hide(true, false, false));
-        assert!(!should_hide(false, true, false));
-        assert!(!should_hide(false, false, true));
+        for exit in [ExitDrawings::Clear, ExitDrawings::Hide, ExitDrawings::Keep] {
+            assert!(should_hide(false, false, false, exit));
+            assert!(!should_hide(true, false, false, exit));
+            assert!(!should_hide(true, false, true, exit));
+            assert!(!should_hide(false, true, false, exit));
+            assert!(!should_hide(false, true, true, exit));
+        }
+    }
+
+    #[test]
+    fn only_kept_drawings_hold_the_overlay_open_when_draw_mode_is_off() {
+        assert!(!should_hide(false, false, true, ExitDrawings::Keep));
+        assert!(should_hide(false, false, true, ExitDrawings::Hide));
+        assert!(should_hide(false, false, true, ExitDrawings::Clear));
+        assert!(shows_content_when_off(true, ExitDrawings::Keep));
+        assert!(!shows_content_when_off(true, ExitDrawings::Hide));
+        assert!(!shows_content_when_off(false, ExitDrawings::Keep));
     }
 }

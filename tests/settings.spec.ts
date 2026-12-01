@@ -135,3 +135,17 @@ test("lists the scissors and clear keys", async ({ page }) => {
   );
   await expect(clear).toHaveValue("");
 });
+
+test("chooses what leaving draw mode does to the drawings", async ({
+  page,
+}) => {
+  const choice = page.getByLabel("When leaving draw mode");
+  await expect(choice).toHaveValue("hide");
+  await choice.selectOption({ label: "Keep them on screen" });
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Settings saved.")).toBeVisible();
+  const saved = await page.evaluate(
+    () => window.__ratelpenFake?.snapshot().settings.exitDrawings,
+  );
+  expect(saved).toBe("keep");
+});

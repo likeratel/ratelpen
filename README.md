@@ -29,7 +29,7 @@ ratelpen lets you draw on top of your screen while you present, share your scree
 1. Start ratelpen. A pen icon appears in the menu bar; there is no Dock icon.
 2. Press **Option+Tab** (**Alt+Shift+D** on Windows) to turn draw mode on. A toolbar appears at the bottom of the screen.
 3. Draw. Pick tools and colours from the toolbar or with the keys below.
-4. Press **Option+Tab** or **Esc** to leave draw mode. Your drawing is cleared and clicks go to your apps again.
+4. Press **Option+Tab** or **Esc** to leave draw mode. Your drawing is hidden and clicks go to your apps again; it comes back when you turn draw mode on (Clear All, or **When leaving draw mode** in Settings, gets rid of it).
 
 The menu bar icon offers the same actions: Draw, Clear All, Spotlight, Settings…, Quit.
 
@@ -134,7 +134,7 @@ Open **Settings…** from the menu bar icon or the gear on the toolbar.
 - The eight palette colours, the default colour and width. The default colour applies until a tool has a colour of its own.
 - How long fading ink stays, and whether it is on by default.
 - Spotlight style and size.
-- **Clear drawings when leaving draw mode** (on by default). Turn it off to keep your drawing on screen, click-through, after you leave draw mode.
+- **When leaving draw mode**: *Hide them until you draw again* (default) keeps your drawings, out of sight, and brings them back unchanged, undo history included, the next time you turn draw mode on. *Clear the drawings* removes them. *Keep them on screen* leaves them visible and click-through. Settings from 0.3.0 or earlier carry over: "clear drawings" on becomes *Hide*, off becomes *Keep*.
 - **Lock the keyboard while drawing** (macOS, on by default).
 - Launch at login.
 

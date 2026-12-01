@@ -72,7 +72,11 @@ export function createFakeBridge(
   const cursorChannel: Channel<CursorPosition> = new Set();
 
   const setSession = (patch: SessionPatch): Session => {
+    const wasActive = session.active;
     session = applyPatch(session, patch);
+    // Like the core: leaving draw mode clears the overlays when asked to.
+    if (wasActive && !session.active && settings.exitDrawings === "clear")
+      emit(commandChannel, { type: "clear" });
     emit(sessionChannel, session);
     if (!session.spotlight) emit(cursorChannel, null);
     return session;

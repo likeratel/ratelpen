@@ -54,7 +54,9 @@ pub async fn update_session(app: AppHandle, patch: Value) -> IpcResult<Session> 
 #[tauri::command]
 pub async fn save_settings(app: AppHandle, settings: Value) -> IpcResult<Settings> {
     let settings: Settings = parse(settings, INVALID_SETTINGS, "Invalid settings")?;
-    preferences::save(&app, settings).await
+    let saved = preferences::save(&app, settings).await?;
+    controller::settings_applied(&app).await;
+    Ok(saved)
 }
 
 #[tauri::command]

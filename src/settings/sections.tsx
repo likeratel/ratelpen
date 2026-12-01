@@ -1,4 +1,5 @@
 import {
+  EXIT_DRAWINGS,
   FADE_SECONDS_MAX,
   FADE_SECONDS_MIN,
   SPOTLIGHT_RADIUS_MAX,
@@ -6,6 +7,7 @@ import {
   SPOTLIGHT_STYLES,
   WIDTH_MAX,
   WIDTH_MIN,
+  exitDrawingsSchema,
   spotlightStyleSchema,
   type Platform,
   type Settings,
@@ -166,11 +168,24 @@ export function SpotlightSection({ draft, errors, update }: SectionProps) {
 export function GeneralSection({ draft, update }: SectionProps) {
   return (
     <Section id="general" title={t("settings.general")}>
-      <CheckboxField
-        label={t("settings.clearOnExit")}
-        checked={draft.clearOnExit}
-        onChange={(clearOnExit) => update((d) => ({ ...d, clearOnExit }))}
-      />
+      <div className="field">
+        <label htmlFor="exit-drawings">{t("settings.exitDrawings")}</label>
+        <select
+          id="exit-drawings"
+          value={draft.exitDrawings}
+          onChange={(event) => {
+            const parsed = exitDrawingsSchema.safeParse(event.target.value);
+            if (parsed.success)
+              update((d) => ({ ...d, exitDrawings: parsed.data }));
+          }}
+        >
+          {EXIT_DRAWINGS.map((choice) => (
+            <option key={choice} value={choice}>
+              {t(`settings.exitDrawings.${choice}`)}
+            </option>
+          ))}
+        </select>
+      </div>
       <CheckboxField
         label={t("settings.lockWhileDrawing")}
         checked={draft.lockWhileDrawing}

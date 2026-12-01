@@ -109,7 +109,10 @@ export const ko: Record<MessageKey, string> = {
   "settings.spotlightRadius": "반경(px)",
 
   "settings.general": "일반",
-  "settings.clearOnExit": "그리기 모드를 끝낼 때 그림 지우기",
+  "settings.exitDrawings": "그리기 모드를 끝낼 때",
+  "settings.exitDrawings.clear": "그림 지우기",
+  "settings.exitDrawings.hide": "다시 그릴 때까지 숨기기",
+  "settings.exitDrawings.keep": "화면에 남기기",
   "settings.lockWhileDrawing":
     "그리는 동안 키보드 잠금: 앱 전환, Mission Control, 다른 단축키 막기 (macOS, 손쉬운 사용 권한 필요)",
   "settings.launchAtLogin": "로그인할 때 ratelpen 열기",

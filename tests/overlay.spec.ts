@@ -145,14 +145,83 @@ test("Escape cancels text, and an empty box is discarded", async ({ page }) => {
   await expectNoInk(page);
 });
 
-test("Escape leaves draw mode, hiding the toolbar but keeping the ink", async ({
+async function setExitDrawings(
+  page: Page,
+  exitDrawings: "clear" | "hide" | "keep",
+): Promise<void> {
+  await page.evaluate((value) => {
+    const fake = window.__ratelpenFake;
+    if (!fake) throw new Error("Fake bridge is not active");
+    fake.setSettings({ exitDrawings: value });
+  }, exitDrawings);
+}
+
+async function enterDrawMode(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    window.__ratelpenFake?.setSession({ active: true }),
+  );
+  await expect(page.getByRole("toolbar")).toBeVisible();
+}
+
+test("leaving draw mode hides the drawing, and it comes back unchanged", async ({
   page,
 }) => {
+  const ink = page.getByTestId("ink-canvas");
+  await drag(page, { x: 200, y: 200 }, { x: 400, y: 260 });
+  await expectInk(page);
+  const before = await inkPixels(page);
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("toolbar")).toBeHidden();
+  await expect(ink).toBeHidden();
+
+  await enterDrawMode(page);
+  await expect(ink).toBeVisible();
+  expect(await inkPixels(page)).toBe(before);
+  // The history survived too.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expectNoInk(page);
+});
+
+test("with clear, leaving draw mode removes the drawing", async ({ page }) => {
+  await setExitDrawings(page, "clear");
   await drag(page, { x: 200, y: 200 }, { x: 400, y: 260 });
   await expectInk(page);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("toolbar")).toBeHidden();
+  await enterDrawMode(page);
+  await expectNoInk(page);
+});
+
+test("with keep, the drawing stays on screen out of draw mode", async ({
+  page,
+}) => {
+  await setExitDrawings(page, "keep");
+  await drag(page, { x: 200, y: 200 }, { x: 400, y: 260 });
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("toolbar")).toBeHidden();
+  await expect(page.getByTestId("ink-canvas")).toBeVisible();
   await expectInk(page);
+});
+
+test("hidden drawings stay hidden under the spotlight and still clear", async ({
+  page,
+}) => {
+  const ink = page.getByTestId("ink-canvas");
+  await drag(page, { x: 200, y: 200 }, { x: 400, y: 260 });
+  await page.keyboard.press("Escape");
+  await page.evaluate(() =>
+    window.__ratelpenFake?.setSession({ spotlight: true }),
+  );
+  await expect(ink).toBeHidden();
+
+  await sendClearCommand(page);
+  await expect.poll(() => reportedContent(page)).toBe(false);
+  await page.evaluate(() =>
+    window.__ratelpenFake?.setSession({ spotlight: false }),
+  );
+  await enterDrawMode(page);
+  await expectNoInk(page);
 });
 
 test("the board button cycles a background behind the ink", async ({

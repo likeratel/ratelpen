@@ -91,6 +91,7 @@ pub fn save(path: &Path, settings: &Settings) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::ExitDrawings;
 
     #[test]
     fn missing_file_yields_defaults() {
@@ -106,7 +107,7 @@ mod tests {
         let path = settings_path(&directory.path().join("nested"));
         let settings = Settings {
             fade_seconds: 12,
-            clear_on_exit: true,
+            exit_drawings: ExitDrawings::Keep,
             ..Settings::default()
         };
         save(&path, &settings).unwrap();
@@ -149,5 +150,16 @@ mod tests {
         assert_eq!(settings.fade_seconds, 9);
         assert_eq!(settings.draw_keys.scissors, vec!["D".to_string()]);
         assert_eq!(settings.draw_keys.clear, vec!["Backspace".to_string()]);
+    }
+
+    #[test]
+    fn a_0_3_0_file_loads_with_its_clear_choice_carried_over() {
+        let mut json = serde_json::to_value(Settings::default()).unwrap();
+        let object = json.as_object_mut().unwrap();
+        object.remove("exitDrawings");
+        object.insert("clearOnExit".into(), serde_json::json!(false));
+        let (settings, outcome) = parse(&json.to_string());
+        assert_eq!(outcome, LoadOutcome::Loaded);
+        assert_eq!(settings.exit_drawings, ExitDrawings::Keep);
     }
 }
