@@ -12,12 +12,14 @@ import {
 import {
   bootstrapSchema,
   captureResultSchema,
+  clearIdSchema,
   cursorSchema,
   ipcErrorSchema,
   overlayCommandSchema,
   sessionPatchSchema,
   sessionSchema,
   settingsSchema,
+  sharedClearStepSchema,
 } from "./types";
 
 /** Turns whatever a rejected `invoke` produced into a BridgeError. */
@@ -95,8 +97,12 @@ export function createTauriBridge(): Bridge {
       call("save_settings", settingsSchema, {
         settings: settingsSchema.parse(settings),
       }),
-    reportContent: (hasContent) =>
-      call("report_content", nothing, { hasContent }),
+    clearAll: () => call("clear_all", nothing),
+    stepSharedClear: (id, step) =>
+      call("step_shared_clear", nothing, {
+        id: clearIdSchema.parse(id),
+        step: sharedClearStepSchema.parse(step),
+      }),
     captureScreen: (destination) =>
       call("capture_screen", captureResultSchema, { destination }),
     openSettings: () => call("open_settings", nothing),

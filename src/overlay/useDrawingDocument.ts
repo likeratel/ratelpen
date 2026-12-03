@@ -1,11 +1,9 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   addShape,
   addShapes,
   canRedo,
   canUndo,
-  clearDocument,
-  emptyDocument,
   eraseShapes,
   moveShapes,
   nudgeShapes,
@@ -17,7 +15,18 @@ import {
   undo,
   type DrawingDocument,
 } from "../drawing/document";
+import {
+  applySharedClear,
+  emptyHistory,
+  redoSharedClear,
+  sharedStep,
+  undoSharedClear,
+  type OverlayHistory,
+} from "../drawing/sharedClear";
 import type { Point, Shape } from "../drawing/types";
+
+/** Undo or redo of a clear made on every screen at once. */
+export type SharedClearStep = "undo" | "redo";
 
 export interface DocumentActions {
   add: (shape: Shape) => void;
@@ -37,26 +46,57 @@ export interface DocumentActions {
     sy: number,
   ) => void;
   expire: (ids: ReadonlySet<string>) => void;
-  clear: () => void;
+  /** This screen's part of the clear `id` sent to every screen. */
+  sharedClear: (id: number) => void;
+  /** Steps the shared clear `id` here, if it is still this screen's latest. */
+  stepSharedClear: (id: number, step: SharedClearStep) => void;
+  /** When the step is a shared clear's, asks every screen to take it. */
   undo: () => void;
   redo: () => void;
 }
 
-export function useDrawingDocument(): {
+export function useDrawingDocument(
+  onSharedStep: (id: number, step: SharedClearStep) => void,
+): {
   doc: DrawingDocument;
   canUndo: boolean;
   canRedo: boolean;
   actions: DocumentActions;
 } {
-  const [doc, setDoc] = useState<DrawingDocument>(emptyDocument);
+  const [history, setHistory] = useState<OverlayHistory>(emptyHistory);
+  // The latest history, so undo can tell right away whether its step is a
+  // shared clear (which every screen has to take) or this screen's own.
+  const latest = useRef(history);
+  const sharedStepHandler = useRef(onSharedStep);
+  useEffect(() => {
+    sharedStepHandler.current = onSharedStep;
+  });
 
-  const update = useCallback(
-    (change: (current: DrawingDocument) => DrawingDocument) => setDoc(change),
+  const updateHistory = useCallback(
+    (change: (current: OverlayHistory) => OverlayHistory) => {
+      const next = change(latest.current);
+      if (next === latest.current) return;
+      latest.current = next;
+      setHistory(next);
+    },
     [],
   );
+  const update = useCallback(
+    (change: (current: DrawingDocument) => DrawingDocument) =>
+      updateHistory((current) => {
+        const doc = change(current.doc);
+        return doc === current.doc ? current : { ...current, doc };
+      }),
+    [updateHistory],
+  );
 
-  const actions = useMemo<DocumentActions>(
-    () => ({
+  const actions = useMemo<DocumentActions>(() => {
+    const step = (kind: SharedClearStep, local: typeof undo) => () => {
+      const id = sharedStep(latest.current, kind);
+      if (id === undefined) update(local);
+      else sharedStepHandler.current(id, kind);
+    };
+    return {
       add: (shape) => update((current) => addShape(current, shape)),
       addMany: (shapes) => update((current) => addShapes(current, shapes)),
       replace: (shape) => update((current) => replaceShape(current, shape)),
@@ -71,12 +111,26 @@ export function useDrawingDocument(): {
       scale: (ids, anchor, sx, sy) =>
         update((current) => scaleShapes(current, ids, anchor, sx, sy)),
       expire: (ids) => update((current) => removeExpired(current, ids)),
-      clear: () => update(clearDocument),
-      undo: () => update(undo),
-      redo: () => update(redo),
-    }),
-    [update],
-  );
+      sharedClear: (id) =>
+        updateHistory((current) => applySharedClear(current, id)),
+      stepSharedClear: (id, kind) =>
+        updateHistory((current) =>
+          kind === "undo"
+            ? undoSharedClear(current, id)
+            : redoSharedClear(current, id),
+        ),
+      undo: step("undo", undo),
+      redo: step("redo", redo),
+    };
+  }, [update, updateHistory]);
 
-  return { doc, canUndo: canUndo(doc), canRedo: canRedo(doc), actions };
+  const { doc } = history;
+  const shared = (kind: SharedClearStep) =>
+    sharedStep(history, kind) !== undefined;
+  return {
+    doc,
+    canUndo: canUndo(doc) || shared("undo"),
+    canRedo: canRedo(doc) || shared("redo"),
+    actions,
+  };
 }

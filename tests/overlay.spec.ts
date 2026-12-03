@@ -6,7 +6,6 @@ import {
   inkAlphaAt,
   inkPixels,
   openOverlay,
-  reportedContent,
   sendClearCommand,
 } from "./helpers";
 
@@ -216,7 +215,6 @@ test("hidden drawings stay hidden under the spotlight and still clear", async ({
   await expect(ink).toBeHidden();
 
   await sendClearCommand(page);
-  await expect.poll(() => reportedContent(page)).toBe(false);
   await page.evaluate(() =>
     window.__ratelpenFake?.setSession({ spotlight: false }),
   );
@@ -269,16 +267,39 @@ test("fading ink disappears on its own", async ({ page }) => {
   await expectNoInk(page);
 });
 
-test("reports content changes and obeys the clear command", async ({
+test("obeys the clear command, and one undo and redo step it", async ({
   page,
 }) => {
-  await expect.poll(() => reportedContent(page)).toBe(false);
   await drag(page, { x: 200, y: 200 }, { x: 400, y: 260 });
-  await expect.poll(() => reportedContent(page)).toBe(true);
+  await expectInk(page);
 
   await sendClearCommand(page);
   await expectNoInk(page);
-  await expect.poll(() => reportedContent(page)).toBe(false);
+
+  await page.keyboard.press("ControlOrMeta+z");
+  await expectInk(page);
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expectNoInk(page);
+});
+
+test("Backspace and the bin clear through the core, and undo brings it back", async ({
+  page,
+}) => {
+  await drag(page, { x: 200, y: 200 }, { x: 400, y: 260 });
+  await page.keyboard.press("Backspace");
+  await expectNoInk(page);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expectInk(page);
+
+  await page.getByRole("button", { name: /^Clear/ }).click();
+  await expectNoInk(page);
+  await page.getByRole("button", { name: /^Undo/ }).click();
+  await expectInk(page);
+
+  const commands = await page.evaluate(() =>
+    window.__ratelpenFake?.snapshot().commands.map((command) => command.type),
+  );
+  expect(commands).toEqual(["clear", "undo-clear", "clear", "undo-clear"]);
 });
 
 test("leaving draw mode in the middle of a drag drops the stroke", async ({

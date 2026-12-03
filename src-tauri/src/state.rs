@@ -10,9 +10,11 @@
 //!   wait for the main thread.
 
 use std::{
-    collections::HashSet,
     path::PathBuf,
-    sync::{Mutex, MutexGuard},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Mutex, MutexGuard,
+    },
 };
 
 use tauri::async_runtime::Mutex as AsyncMutex;
@@ -32,7 +34,8 @@ pub struct AppState {
     pub settings_path: PathBuf,
     settings: Mutex<Settings>,
     session: Mutex<Session>,
-    content: Mutex<HashSet<String>>,
+    /// The id of the last clear sent to every overlay; 0 before the first.
+    last_clear: AtomicU64,
     layout: Mutex<OverlayLayout>,
     previous_focus: Mutex<Option<PreviousFocus>>,
     pub transitions: AsyncMutex<()>,
@@ -54,7 +57,7 @@ impl AppState {
             settings_path,
             settings: Mutex::new(settings),
             session: Mutex::new(session),
-            content: Mutex::new(HashSet::new()),
+            last_clear: AtomicU64::new(0),
             layout: Mutex::new(OverlayLayout::default()),
             previous_focus: Mutex::new(None),
             transitions: AsyncMutex::new(()),
@@ -79,23 +82,15 @@ impl AppState {
         *lock(&self.session) = session;
     }
 
-    /// Records whether `label` has content and returns whether any overlay does.
-    pub fn set_content(&self, label: &str, has_content: bool) -> bool {
-        let mut content = lock(&self.content);
-        if has_content {
-            content.insert(label.to_owned());
-        } else {
-            content.remove(label);
-        }
-        !content.is_empty()
+    /// A fresh id for a clear sent to every overlay, so its undo and redo
+    /// can reach every overlay too.
+    pub fn next_clear_id(&self) -> u64 {
+        self.last_clear.fetch_add(1, Ordering::SeqCst) + 1
     }
 
-    pub fn clear_content(&self) {
-        lock(&self.content).clear();
-    }
-
-    pub fn has_content(&self) -> bool {
-        !lock(&self.content).is_empty()
+    /// Whether `id` names a clear this core has sent.
+    pub fn clear_was_sent(&self, id: u64) -> bool {
+        id >= 1 && id <= self.last_clear.load(Ordering::SeqCst)
     }
 
     pub fn layout(&self) -> OverlayLayout {
@@ -120,15 +115,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn content_is_tracked_per_overlay() {
+    fn clear_ids_are_fresh_and_only_sent_ones_are_known() {
         let state = AppState::new(PathBuf::from("settings.json"), Settings::default());
-        assert!(!state.has_content());
-        assert!(state.set_content("overlay-0", true));
-        assert!(state.set_content("overlay-1", true));
-        assert!(state.set_content("overlay-0", false));
-        assert!(!state.set_content("overlay-1", false));
-        state.set_content("overlay-1", true);
-        state.clear_content();
-        assert!(!state.has_content());
+        assert!(!state.clear_was_sent(0));
+        assert!(!state.clear_was_sent(1));
+        assert_eq!(state.next_clear_id(), 1);
+        assert_eq!(state.next_clear_id(), 2);
+        assert!(state.clear_was_sent(1));
+        assert!(state.clear_was_sent(2));
+        assert!(!state.clear_was_sent(3));
+        assert!(!state.clear_was_sent(0));
     }
 }

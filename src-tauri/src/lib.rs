@@ -16,7 +16,7 @@ mod store;
 mod tray;
 mod validate;
 
-use tauri::{App, AppHandle, Manager, RunEvent, WindowEvent};
+use tauri::{App, AppHandle, Manager, RunEvent};
 
 use crate::{
     cursor::CursorTracker, settings::Settings, shortcuts::ShortcutRegistry, state::AppState,
@@ -44,21 +44,12 @@ pub fn run() {
             setup(app)?;
             Ok(())
         })
-        .on_window_event(|window, event| {
-            if let WindowEvent::Destroyed = event {
-                if overlay::is_overlay(window.label()) {
-                    window
-                        .app_handle()
-                        .state::<AppState>()
-                        .set_content(window.label(), false);
-                }
-            }
-        })
         .invoke_handler(tauri::generate_handler![
             commands::get_bootstrap,
             commands::update_session,
             commands::save_settings,
-            commands::report_content,
+            commands::clear_all,
+            commands::step_shared_clear,
             commands::capture_screen,
             commands::open_settings,
             commands::quit_app,

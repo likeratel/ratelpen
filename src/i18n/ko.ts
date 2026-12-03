@@ -45,7 +45,7 @@ export const ko: Record<MessageKey, string> = {
   "toolbar.board": "보드: {board}",
   "toolbar.undo": "실행 취소",
   "toolbar.redo": "다시 실행",
-  "toolbar.clear": "이 화면 지우기",
+  "toolbar.clear": "모든 화면 지우기",
   "toolbar.captureFile": "스크린숏 저장",
   "toolbar.captureClipboard": "스크린숏 복사",
   "toolbar.settings": "설정",
@@ -65,7 +65,7 @@ export const ko: Record<MessageKey, string> = {
     "화면 기록 권한이 없습니다. 시스템 설정의 화면 기록에서 ratelpen을 허용한 뒤 다시 시도하세요.",
   "error.captureFailed": "화면을 캡처하지 못했습니다.",
   "error.session": "설정을 바꾸지 못했습니다.",
-  "error.report": "오버레이 상태를 알리지 못했습니다.",
+  "error.clear": "모든 화면을 지우거나 되돌리지 못했습니다.",
   "error.action": "요청을 처리하지 못했습니다.",
   "error.bootstrap": "ratelpen을 시작하지 못했습니다.",
 
@@ -145,7 +145,7 @@ export const ko: Record<MessageKey, string> = {
   "settings.keys.paste": "붙여넣기(이 화면에)",
   "settings.keys.selectAll": "이 화면의 모든 것 선택",
   "settings.keys.nudge": "선택한 것 1px 이동(Shift는 10px)",
-  "settings.keys.clear": "선택한 것 지우기. 선택이 없으면 이 화면 지우기",
+  "settings.keys.clear": "선택한 것 지우기. 선택이 없으면 모든 화면 지우기",
   "settings.keys.exit": "그리기 모드 끝내기",
   "settings.keys.constrain": "45° 직선, 정사각형, 원(드래그 중)",
 

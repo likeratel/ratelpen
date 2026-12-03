@@ -9,7 +9,6 @@ use crate::{
     error::{window_error, IpcResult},
     geometry::{DesktopSpace, MonitorFrame},
     platform,
-    settings::ExitDrawings,
     state::{AppState, OverlayLayout},
 };
 
@@ -26,18 +25,6 @@ pub fn is_overlay(label: &str) -> bool {
     label
         .strip_prefix(OVERLAY_PREFIX)
         .is_some_and(|index| !index.is_empty() && index.bytes().all(|byte| byte.is_ascii_digit()))
-}
-
-/// Whether drawings stay on screen (click-through) while draw mode is off:
-/// only when the user keeps them there. Hidden drawings wait off screen.
-pub fn shows_content_when_off(has_content: bool, exit: ExitDrawings) -> bool {
-    has_content && exit == ExitDrawings::Keep
-}
-
-/// Overlays are hidden only when nothing needs them on screen: not draw
-/// mode, not the spotlight and no drawing that is kept visible.
-pub fn should_hide(active: bool, spotlight: bool, has_content: bool, exit: ExitDrawings) -> bool {
-    !active && !spotlight && !shows_content_when_off(has_content, exit)
 }
 
 pub fn overlay_windows(app: &AppHandle) -> Vec<WebviewWindow> {
@@ -114,7 +101,6 @@ pub fn ensure_overlays(app: &AppHandle) -> IpcResult<OverlayLayout> {
             .iter()
             .any(|(label, _)| label == window.label());
         if !needed {
-            state.set_content(window.label(), false);
             if let Err(error) = window.destroy() {
                 log::error!("An overlay for a removed display could not be closed: {error}");
             }
@@ -190,25 +176,35 @@ pub fn overlay_under_cursor(app: &AppHandle, layout: &OverlayLayout) -> Option<S
 }
 
 /// Draw mode: every overlay takes input; `focus_label` gets keyboard focus.
+///
+/// The overlay under the cursor goes first, so the keys pressed right after
+/// the toggle already reach it while the other overlays catch up.
 pub fn show_interactive(app: &AppHandle, focus_label: Option<&str>) -> IpcResult<()> {
+    let focused = focus_label.and_then(|label| app.get_webview_window(label));
+    if let Some(window) = &focused {
+        window
+            .set_ignore_cursor_events(false)
+            .and_then(|()| window.show())
+            .and_then(|()| window.set_focus())
+            .map_err(|error| window_error("The overlay could not be focused", error))?;
+    }
     for window in overlay_windows(app) {
+        if Some(window.label()) == focus_label {
+            continue;
+        }
         window
             .set_ignore_cursor_events(false)
             .map_err(|error| window_error("The overlay could not take input", error))?;
-        if Some(window.label()) != focus_label {
-            platform::show_passive(&window);
-        }
+        platform::show_passive(&window);
     }
-    let Some(window) = focus_label.and_then(|label| app.get_webview_window(label)) else {
-        return Ok(());
-    };
-    window
-        .show()
-        .and_then(|()| window.set_focus())
-        .map_err(|error| window_error("The overlay could not be focused", error))
+    Ok(())
 }
 
 /// Passive mode: overlays stay on screen but every click goes through.
+///
+/// Once created, an overlay is never taken off screen: hiding and showing a
+/// window again is what made quick draw-mode toggles lag or get lost. While
+/// draw mode is off the overlay hides its own ink when the settings say so.
 pub fn show_passive(app: &AppHandle) -> IpcResult<()> {
     for window in overlay_windows(app) {
         set_click_through(&window)?;
@@ -230,14 +226,6 @@ fn set_click_through(window: &WebviewWindow) -> IpcResult<()> {
         .map_err(|error| window_error("The overlay could not be made click-through", error))
 }
 
-pub fn hide_all(app: &AppHandle) -> IpcResult<()> {
-    overlay_windows(app).iter().try_for_each(|window| {
-        window
-            .hide()
-            .map_err(|error| window_error("The overlay could not be hidden", error))
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -250,26 +238,5 @@ mod tests {
         assert!(!is_overlay("overlay-"));
         assert!(!is_overlay("overlay-x"));
         assert!(!is_overlay("settings"));
-    }
-
-    #[test]
-    fn hides_only_when_nothing_needs_the_overlay() {
-        for exit in [ExitDrawings::Clear, ExitDrawings::Hide, ExitDrawings::Keep] {
-            assert!(should_hide(false, false, false, exit));
-            assert!(!should_hide(true, false, false, exit));
-            assert!(!should_hide(true, false, true, exit));
-            assert!(!should_hide(false, true, false, exit));
-            assert!(!should_hide(false, true, true, exit));
-        }
-    }
-
-    #[test]
-    fn only_kept_drawings_hold_the_overlay_open_when_draw_mode_is_off() {
-        assert!(!should_hide(false, false, true, ExitDrawings::Keep));
-        assert!(should_hide(false, false, true, ExitDrawings::Hide));
-        assert!(should_hide(false, false, true, ExitDrawings::Clear));
-        assert!(shows_content_when_off(true, ExitDrawings::Keep));
-        assert!(!shows_content_when_off(true, ExitDrawings::Hide));
-        assert!(!shows_content_when_off(false, ExitDrawings::Keep));
     }
 }

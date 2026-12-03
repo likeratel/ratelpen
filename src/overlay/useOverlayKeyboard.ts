@@ -37,6 +37,8 @@ export function useOverlayKeyboard(
       const action = actionForKey(event, drawKeys, platform);
       if (!action) return;
       event.preventDefault();
+      // A held clear key would clear again and again, one undo step each.
+      if (action.type === "clear" && event.repeat) return;
       latest.current(action);
     };
     window.addEventListener("keydown", onKeyDown);

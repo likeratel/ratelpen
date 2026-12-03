@@ -207,7 +207,7 @@ These work only in draw mode. The keys for tools, width, fading ink, spotlight, 
 | `Cmd+V` / `Ctrl+V` | Paste, 16 px from the last copy or paste |
 | `Cmd+A` / `Ctrl+A` | Select everything on this screen |
 | double-click a text (select tool, or hold `Space`) | Edit that text |
-| `Backspace` | Delete the selection, or clear this screen when nothing is selected |
+| `Backspace` | Delete the selection, or clear every screen when nothing is selected |
 | `Cmd+Z` / `Ctrl+Z` | Undo |
 | `Shift+Cmd+Z` / `Shift+Ctrl+Z` | Redo |
 
@@ -230,7 +230,7 @@ These work only in draw mode. The keys for tools, width, fading ink, spotlight, 
 - **Text.** Click where the text should go and type. `Enter` places it, `Shift+Enter` starts a new line, `Esc` cancels. To change a text later, click it with the text tool, or double-click it with the select tool (or while holding `Space` in any tool).
 - **Select, move, resize, delete.** With the select tool (`V`), or while holding `Space` in any tool, click a stroke, shape or text to select it, or drag over empty space to select what the rectangle touches. Pointing at a shape outlines the one a click would pick. A dashed box with a handle on each corner frames the selection, and it works in every tool, without `Space`: drag inside it (also on empty space) to move the selection, drag a corner to resize it around the opposite corner (`Shift` keeps the proportions; dragging past the opposite corner mirrors it), or hold `Option`/`Alt` while dragging to leave a copy. Resizing scales the shapes but not their stroke width; text grows by the geometric mean of the two directions and is never mirrored. Pressing outside the box drops the selection and the tool works as usual. Arrow keys nudge it by 1 px (`Shift`: 10 px), `Backspace` deletes it. Each move, resize, duplicate, paste or delete is one undo step; nudges less than a second apart are one step together.
 - **Copy and paste.** `Cmd+C`/`Ctrl+C` copies the selection, `Cmd+X`/`Ctrl+X` cuts it, and `Cmd+V`/`Ctrl+V` pastes the copies 16 px right of and below the last copy or paste (pasting again cascades) and selects them. `Cmd+A`/`Ctrl+A` selects everything on the screen. The copies stay inside ratelpen, in memory, and only on the display they were copied on; the system clipboard is not used. Pasted fading ink starts its fade again.
-- **Several displays.** Each display gets its own drawing and its own copy-and-paste clipboard. Undo, `Backspace` and the selection keys act on the display that has keyboard focus.
+- **Several displays.** Each display gets its own drawing and its own copy-and-paste clipboard. Undo and the selection keys act on the display that has keyboard focus. Clearing (`Backspace` with nothing selected, the toolbar bin, the clear shortcut, Clear All) always clears every display, and undo right after it on any display brings every display back at once; a display you drew on after the clear keeps its own undo order.
 
 ### Colour
 
@@ -320,7 +320,7 @@ The app is written to `src-tauri/target/release/bundle/`. A locally built app is
 
 **Known behaviour**
 
-- While the keyboard lock is on, media keys still work, and the global shortcuts for clearing and the spotlight act only on the screen that has the keyboard.
+- While the keyboard lock is on, media keys still work, and the global spotlight shortcut acts only on the screen that has the keyboard. The clear shortcut clears every screen.
 - A shortcut that another app already owns may be refused; Settings then marks it and asks for a different one. On macOS some conflicts cannot be detected.
 - While you record a new shortcut in Settings, your existing global shortcuts still fire. To swap two of them, clear one, save, then set the other.
 - A display added or removed while draw mode is on is picked up the next time draw mode is turned on.

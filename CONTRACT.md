@@ -132,7 +132,8 @@ and is rejected.
 | `get_bootstrap` | – | `Bootstrap` | |
 | `update_session` | `{ patch: Partial<Session> }` | `Session` | Validates every field, applies side effects (click-through, focus, cursor tracking), emits `session-changed`. |
 | `save_settings` | `{ settings: Settings }` | `Settings` | Validates, re-registers global shortcuts, applies launch at login, persists, emits `settings-changed`. Unchanged shortcuts that failed earlier are only retried and never fail the call. On a new or changed shortcut that cannot be registered: rejects with `code: "shortcut_unavailable"` and leaves the previous settings in force. |
-| `report_content` | `{ hasContent: boolean }` | – | Called by an overlay when it goes from empty to non-empty or back. The core hides overlays when draw mode is off and spotlight is off, unless `exitDrawings` is `keep` and some overlay has content. With `keep` it also shows them again (click-through) when content is reported while draw mode is off. See Leaving draw mode. |
+| `clear_all` | – | – | Clears every overlay: sends `overlay-command { type: "clear", id }` with a fresh `id` to each. The toolbar bin, the `clear` keys without a selection and the `clearAll` shortcut recognised by the overlay all go through it. See Clearing. |
+| `step_shared_clear` | `{ id: number, step: "undo" \| "redo" }` | – | Sends `overlay-command { type: "undo-clear" \| "redo-clear", id }` to every overlay. Rejects with `code: "invalid_argument"` when `id` is not a clear the core has sent. See Clearing. |
 | `capture_screen` | `{ destination: "file" \| "clipboard" }` | `{ path: string \| null }` | Captures the monitor of the calling overlay, annotations included. `file` writes `ratelpen-YYYYMMDD-HHMMSS.png` into the user's Pictures folder under `ratelpen/`. Rejects with `code: "capture_permission"` when screen recording is not permitted, `code: "capture_failed"` otherwise. A second capture within the same second gets a `-2`, `-3`, … suffix; files are never overwritten. A call made while another capture is running is rejected with `capture_failed`. The UI hides its toolbar before calling. |
 | `open_settings` | – | – | Turns draw mode off and shows the settings window. |
 | `quit_app` | – | – | |
@@ -143,7 +144,7 @@ and is rejected.
 | --- | --- | --- |
 | `session-changed` | `Session` | all windows |
 | `settings-changed` | `Settings` | all windows |
-| `overlay-command` | `{ type: "clear" \| "lock-permission" \| "lock-failed" }` | all overlays. `clear`: tray menu, global shortcut. The lock types: see Interaction lock. |
+| `overlay-command` | `{ type: "clear" \| "undo-clear" \| "redo-clear", id: number }` or `{ type: "lock-permission" \| "lock-failed" }` | all overlays. `clear`: `clear_all`, tray menu, global shortcut, leaving draw mode with `exitDrawings: "clear"`; `id` is a positive integer, the same for every overlay. `undo-clear` / `redo-clear`: `step_shared_clear`. See Clearing. The lock types: see Interaction lock. |
 | `cursor` | `{ x: number, y: number } \| null` | each overlay, in that overlay's logical CSS pixels; `null` when the cursor is on another monitor. Sent at up to 60 Hz while `session.spotlight` is true; unchanged positions are skipped but re-sent every 0.5 s. |
 
 ## Keyboard (handled by the focused overlay while draw mode is on)
@@ -154,7 +155,7 @@ arrow keys nudge the selection 1 px (with `Shift` 10 px; without a selection the
 `Esc` leave draw mode.
 Configurable through `settings.drawKeys` (defaults): `V` select, `P` pen, `H` highlighter, `L` line, `A` arrow,
 `R` rectangle, `O` ellipse, `T` text, `E` eraser, `D` scissors, `[` / `]` thinner / thicker,
-`F` fading ink, `S` spotlight, `B` cycle board, `Backspace` clear this screen (the `clear` action).
+`F` fading ink, `S` spotlight, `B` cycle board, `Backspace` clear every screen (the `clear` action, through `clear_all`).
 `Delete` is not bound by default.
 All draw-mode keys, undo/redo included, follow the physical key position (`event.code`): an IME or a
 non-Latin input source does not change them, and on other Latin layouts (AZERTY, Dvorak, …) they sit
@@ -217,16 +218,32 @@ selection less than 1 s apart, with no other change in between, share one step.
 
 `settings.exitDrawings` decides what happens to the drawings when draw mode is turned off:
 
-- `clear`: the core sends `overlay-command { type: "clear" }` to every overlay.
+- `clear`: the core sends `overlay-command { type: "clear", id }` to every overlay (see Clearing).
 - `hide` (default): every overlay keeps its drawing and its undo history in memory. While draw mode is
-  off the overlay does not show its ink, also not while the spotlight is on, and the core hides the
-  overlay windows unless the spotlight needs them. Turning draw mode on shows the drawings again,
+  off the overlay does not show its ink, also not while the spotlight is on. Turning draw mode on shows the drawings again,
   unchanged. Fading ink keeps its timers and may expire while hidden. The `clearAll` shortcut and the
   tray's Clear All still clear hidden drawings.
 - `keep`: the drawings stay on screen, click-through, until cleared.
 
 Saving settings re-applies this rule right away (e.g. switching to `keep` while drawings are hidden
 shows them). Capturing only happens in draw mode, so it is unaffected.
+
+Whatever the setting, an overlay window, once created, stays on screen (click-through, transparent)
+when draw mode is off: the core no longer hides and re-shows the windows, which made quick toggles lag
+or get lost. Turning draw mode on focuses the overlay under the cursor first, then makes the other
+overlays take input, then installs the keyboard lock.
+
+## Clearing
+
+Every clear clears every overlay. The core gives each clear a fresh `id` and sends it to every
+overlay; each overlay clears itself as one undo step and remembers the `id`. While the clear is still
+an overlay's latest change, undo there calls `step_shared_clear { id, step: "undo" }` instead of
+undoing locally, and every overlay whose latest change is still that clear undoes it (an overlay that
+was already empty only drops the link); redo works the same way with `"redo"`. Any other change on an
+overlay (drawing, erasing, fading ink expiring) ends the link there, so that overlay's own later steps
+undo first and the clear is then undone on that overlay alone. An overlay that an earlier clear left
+empty and still linked moves that link to the new `id` when another clear arrives (keeping what the
+earlier clear removed there), so one undo after the latest clear brings every overlay back. A held `clear` key clears once; its key repeat is ignored.
 
 ## Eraser and scissors
 
@@ -270,5 +287,5 @@ After that, turning draw mode on without the permission works unlocked and the c
 `overlay-command { type: "lock-permission" }` once per launch (`"lock-failed"` when the tap cannot be
 created).
 
-The overlay recognises `clearAll` (clears this screen) and `toggleSpotlight` itself while it has the
+The overlay recognises `clearAll` (clears every screen through `clear_all`) and `toggleSpotlight` itself while it has the
 keyboard, and `toggleDraw` too when its key is one the tap does not know. Not implemented on Windows.

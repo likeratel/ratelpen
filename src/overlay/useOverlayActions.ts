@@ -22,14 +22,22 @@ interface ActionDeps {
   readonly documentActions: DocumentActions;
   readonly capture: (destination: "file" | "clipboard") => Promise<void>;
   readonly onError: (error: unknown) => void;
+  readonly onClearError: (error: unknown) => void;
 }
 
 /** One dispatcher for the toolbar and the keyboard. */
 export function useOverlayActions(
   deps: ActionDeps,
 ): (action: UiAction) => void {
-  const { session, settings, patchSession, documentActions, capture, onError } =
-    deps;
+  const {
+    session,
+    settings,
+    patchSession,
+    documentActions,
+    capture,
+    onError,
+    onClearError,
+  } = deps;
 
   // On launch the current tool gets back the colour it had last time.
   const restored = useRef(false);
@@ -49,8 +57,9 @@ export function useOverlayActions(
         case "redo":
           documentActions.redo();
           return;
+        // Every screen clears, as one step that undoes on every screen.
         case "clear":
-          documentActions.clear();
+          bridge.clearAll().catch(onClearError);
           return;
         case "capture":
           void capture(action.destination);
@@ -79,6 +88,14 @@ export function useOverlayActions(
         );
       patchSession(patch);
     },
-    [session, settings, patchSession, documentActions, capture, onError],
+    [
+      session,
+      settings,
+      patchSession,
+      documentActions,
+      capture,
+      onError,
+      onClearError,
+    ],
   );
 }

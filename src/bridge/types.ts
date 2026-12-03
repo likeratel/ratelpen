@@ -141,9 +141,19 @@ export const captureResultSchema = z.object({
   path: z.string().nullable(),
 });
 
-export const overlayCommandSchema = z.object({
-  type: z.enum(["clear", "lock-permission", "lock-failed"]),
-});
+/** Id of a clear sent to every overlay, shared by its undo and redo. */
+export const clearIdSchema = z.number().int().positive();
+
+export const overlayCommandSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.enum(["clear", "undo-clear", "redo-clear"]),
+    id: clearIdSchema,
+  }),
+  z.object({ type: z.enum(["lock-permission", "lock-failed"]) }),
+]);
+
+export const SHARED_CLEAR_STEPS = ["undo", "redo"] as const;
+export const sharedClearStepSchema = z.enum(SHARED_CLEAR_STEPS);
 
 export const cursorSchema = z
   .object({ x: z.number(), y: z.number() })
@@ -166,6 +176,7 @@ export type IpcError = z.infer<typeof ipcErrorSchema>;
 export type CaptureResult = z.infer<typeof captureResultSchema>;
 export type OverlayCommand = z.infer<typeof overlayCommandSchema>;
 export type CursorPosition = z.infer<typeof cursorSchema>;
+export type SharedClearStep = z.infer<typeof sharedClearStepSchema>;
 
 export const DEFAULT_PALETTE: readonly string[] = [
   "#ff3b30",

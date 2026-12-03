@@ -30,7 +30,6 @@ import { useInkInput } from "./useInkInput";
 import { useOverlayActions } from "./useOverlayActions";
 import { useOverlayKeyboard } from "./useOverlayKeyboard";
 import { useOverlayState } from "./useOverlayState";
-import { useReportContent } from "./useReportContent";
 import { useSelection } from "./useSelection";
 import { useViewport } from "./useViewport";
 
@@ -98,30 +97,33 @@ interface ReadyOverlayProps {
 /** Wires the document, input, bridge events and actions together. */
 function useOverlayController(props: ReadyOverlayProps) {
   const { session, settings, reportError } = props;
-  const { doc, canUndo, canRedo, actions } = useDrawingDocument();
+  const onClearError = useMemo(() => reportError("error.clear"), [reportError]);
+  const { doc, canUndo, canRedo, actions } = useDrawingDocument((id, step) => {
+    bridge.stepSharedClear(id, step).catch(onClearError);
+  });
   const [drawing, setDrawing] = useState(false);
   const [cursor, setCursor] = useState<CursorPosition>(null);
   const { capturing, capture } = useCapture(props.showToast);
   const ink = useInkInput(session, actions);
-  const onReportError = useMemo(
-    () => reportError("error.report"),
-    [reportError],
-  );
   const onActionError = useMemo(
     () => reportError("error.action"),
     [reportError],
   );
 
-  useReportContent(doc.shapes.length > 0, onReportError);
   useBridgeEvent(onCursor, setCursor);
   useBridgeEvent(onOverlayCommand, (command) => {
     if (command.type === "lock-permission")
       props.showToast(t("toast.lockPermission"), "error");
     if (command.type === "lock-failed")
       props.showToast(t("toast.lockFailed"), "error");
-    if (command.type !== "clear") return;
-    ink.text.cancel();
-    actions.clear();
+    if (command.type === "clear") {
+      ink.text.cancel();
+      actions.sharedClear(command.id);
+    }
+    if (command.type === "undo-clear")
+      actions.stepSharedClear(command.id, "undo");
+    if (command.type === "redo-clear")
+      actions.stepSharedClear(command.id, "redo");
   });
 
   const dispatch = useOverlayActions({
@@ -131,6 +133,7 @@ function useOverlayController(props: ReadyOverlayProps) {
     documentActions: actions,
     capture,
     onError: onActionError,
+    onClearError,
   });
   // Space would type into the text box, so selecting waits until it closes.
   const selection = useSelection({
@@ -147,10 +150,7 @@ function useOverlayController(props: ReadyOverlayProps) {
   );
   useGlobalShortcutKeys(session.active, settings.shortcuts, props.platform, {
     toggleDraw: () => props.patchSession({ active: false }),
-    clearAll: () => {
-      ink.text.cancel();
-      actions.clear();
-    },
+    clearAll: () => dispatch({ type: "clear" }),
     toggleSpotlight: () => dispatch({ type: "toggleSpotlight" }),
   });
 

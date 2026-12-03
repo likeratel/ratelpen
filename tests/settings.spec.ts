@@ -130,7 +130,7 @@ test("lists the scissors and clear keys", async ({ page }) => {
     "E",
   );
   const clear = page.getByLabel(
-    "Delete the selection, or clear this screen, key 2",
+    "Delete the selection, or clear all screens, key 2",
     { exact: true },
   );
   await expect(clear).toHaveValue("");

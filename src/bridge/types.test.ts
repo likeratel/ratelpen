@@ -96,6 +96,19 @@ describe("bridge schemas", () => {
     expect(overlayCommandSchema.safeParse({ type: "explode" }).success).toBe(
       false,
     );
+    expect(overlayCommandSchema.parse({ type: "clear", id: 1 })).toEqual({
+      type: "clear",
+      id: 1,
+    });
+    expect(overlayCommandSchema.safeParse({ type: "clear" }).success).toBe(
+      false,
+    );
+    expect(
+      overlayCommandSchema.safeParse({ type: "undo-clear", id: 0 }).success,
+    ).toBe(false);
+    expect(overlayCommandSchema.parse({ type: "lock-failed" })).toEqual({
+      type: "lock-failed",
+    });
   });
 
   it("rejects a bootstrap from an unknown platform", () => {

@@ -6,7 +6,7 @@
 
 use std::future::Future;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 
 use std::{
@@ -37,13 +37,29 @@ pub const OVERLAY_COMMAND: &str = "overlay-command";
 #[derive(Clone, Copy, Debug, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum OverlayCommand {
-    Clear,
+    /// Clear this screen. Every overlay gets the same `id`, so undoing or
+    /// redoing the clear on one screen does it on every screen.
+    Clear { id: u64 },
+    /// Undo the clear `id` here, unless this screen changed since.
+    #[serde(rename = "undo-clear")]
+    UndoClear { id: u64 },
+    /// Redo the clear `id` here, unless this screen changed since.
+    #[serde(rename = "redo-clear")]
+    RedoClear { id: u64 },
     /// The keyboard lock needs the Accessibility permission.
     #[serde(rename = "lock-permission")]
     LockPermission,
     /// The keyboard lock could not be started.
     #[serde(rename = "lock-failed")]
     LockFailed,
+}
+
+/// Which way a shared clear moves through the overlays' undo history.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum ClearStep {
+    Undo,
+    Redo,
 }
 
 /// What to do with the app that was frontmost before draw mode.
@@ -111,46 +127,25 @@ pub async fn clear_all(app: AppHandle) -> IpcResult<()> {
     let state = app.state::<AppState>();
     let _transition = state.transitions.lock().await;
     send_clear(&app);
-    hide_if_unneeded(&app, &state.session());
     Ok(())
 }
 
-/// After a settings change, shows or hides the overlays for the drawing
-/// rule now in force (e.g. `keep` while drawings are hidden brings them back).
-pub async fn settings_applied(app: &AppHandle) {
+/// Undoes or redoes the clear `id` on every overlay. Each overlay applies it
+/// only when that clear is still its latest change.
+pub async fn step_shared_clear(app: &AppHandle, id: u64, step: ClearStep) -> IpcResult<()> {
     let state = app.state::<AppState>();
-    let _transition = state.transitions.lock().await;
-    let session = state.session();
-    let exit = state.settings().exit_drawings;
-    if !session.active && overlay::shows_content_when_off(state.has_content(), exit) {
-        if let Err(error) = overlay::show_passive(app) {
-            log::error!("The kept drawings could not be shown: {error}");
-        }
-    }
-    hide_if_unneeded(app, &session);
-}
-
-pub async fn report_content(app: &AppHandle, label: &str, has_content: bool) -> IpcResult<()> {
-    if !overlay::is_overlay(label) {
+    if !state.clear_was_sent(id) {
         return Err(IpcError::new(
             INVALID_ARGUMENT,
-            "Only an overlay can report drawing content.",
+            "No clear with this id was sent.",
         ));
     }
-    let state = app.state::<AppState>();
     let _transition = state.transitions.lock().await;
-    state.set_content(label, has_content);
-    let session = state.session();
-    // Text typed just before leaving draw mode is committed after the
-    // overlays were hidden; bring them back so it stays visible, unless the
-    // drawings are meant to be out of sight while draw mode is off.
-    let exit = state.settings().exit_drawings;
-    if !session.active && overlay::shows_content_when_off(has_content, exit) {
-        if let Err(error) = overlay::show_passive(app) {
-            log::error!("The overlays could not be shown again: {error}");
-        }
-    }
-    hide_if_unneeded(app, &session);
+    let command = match step {
+        ClearStep::Undo => OverlayCommand::UndoClear { id },
+        ClearStep::Redo => OverlayCommand::RedoClear { id },
+    };
+    send_to_overlays(app, command);
     Ok(())
 }
 
@@ -179,7 +174,6 @@ fn apply_effects(
     }
     app.state::<CursorTracker>()
         .set_enabled(app, next.spotlight);
-    hide_if_unneeded(app, next);
     Ok(())
 }
 
@@ -192,7 +186,6 @@ fn activate(app: &AppHandle) -> IpcResult<()> {
     });
     if let Err(error) = shown {
         deactivate(app, FocusReturn::Restore);
-        hide_if_unneeded(app, &state.session());
         return Err(error);
     }
     if state.settings().lock_while_drawing {
@@ -208,8 +201,8 @@ fn deactivate(app: &AppHandle, focus: FocusReturn) {
     if let Err(error) = overlay::make_click_through(app) {
         log::error!("Leaving draw mode left an overlay taking input: {error}");
     }
-    // `Hide` keeps every drawing in its overlay; the overlays go out of
-    // sight in `hide_if_unneeded` and the web view keeps the ink hidden too.
+    // The overlays stay on screen, click-through. With `Hide` each one keeps
+    // its drawing and only stops showing the ink.
     if state.settings().exit_drawings == ExitDrawings::Clear {
         send_clear(app);
     }
@@ -313,25 +306,17 @@ fn show_for_spotlight(app: &AppHandle) -> IpcResult<()> {
     overlay::show_passive(app)
 }
 
-fn hide_if_unneeded(app: &AppHandle, session: &Session) {
-    let state = app.state::<AppState>();
-    let has_content = state.has_content();
-    let exit = state.settings().exit_drawings;
-    if overlay::should_hide(session.active, session.spotlight, has_content, exit) {
-        if let Err(error) = overlay::hide_all(app) {
-            log::error!("Overlays could not be hidden: {error}");
-        }
-    }
+/// Tells every overlay to clear, as one clear that undoes on every screen.
+fn send_clear(app: &AppHandle) {
+    let id = app.state::<AppState>().next_clear_id();
+    send_to_overlays(app, OverlayCommand::Clear { id });
 }
 
-/// Tells every overlay to clear. Overlays report back through
-/// `report_content`; the content set is cleared now so hiding is immediate.
-fn send_clear(app: &AppHandle) {
-    app.state::<AppState>().clear_content();
+fn send_to_overlays(app: &AppHandle, command: OverlayCommand) {
     for window in overlay::overlay_windows(app) {
-        if let Err(error) = app.emit_to(window.label(), OVERLAY_COMMAND, OverlayCommand::Clear) {
+        if let Err(error) = app.emit_to(window.label(), OVERLAY_COMMAND, command) {
             log::error!(
-                "The clear command could not reach {}: {error}",
+                "The overlay command could not reach {}: {error}",
                 window.label()
             );
         }
@@ -351,11 +336,24 @@ mod tests {
 
     #[test]
     fn overlay_command_matches_the_contract() {
-        let json = serde_json::to_value(OverlayCommand::Clear).unwrap();
-        assert_eq!(json, serde_json::json!({"type": "clear"}));
+        let json = serde_json::to_value(OverlayCommand::Clear { id: 3 }).unwrap();
+        assert_eq!(json, serde_json::json!({"type": "clear", "id": 3}));
+        let json = serde_json::to_value(OverlayCommand::UndoClear { id: 3 }).unwrap();
+        assert_eq!(json, serde_json::json!({"type": "undo-clear", "id": 3}));
+        let json = serde_json::to_value(OverlayCommand::RedoClear { id: 3 }).unwrap();
+        assert_eq!(json, serde_json::json!({"type": "redo-clear", "id": 3}));
         let json = serde_json::to_value(OverlayCommand::LockPermission).unwrap();
         assert_eq!(json, serde_json::json!({"type": "lock-permission"}));
         let json = serde_json::to_value(OverlayCommand::LockFailed).unwrap();
         assert_eq!(json, serde_json::json!({"type": "lock-failed"}));
+    }
+
+    #[test]
+    fn clear_steps_read_the_contract_names() {
+        let step: ClearStep = serde_json::from_value(serde_json::json!("undo")).unwrap();
+        assert_eq!(step, ClearStep::Undo);
+        let step: ClearStep = serde_json::from_value(serde_json::json!("redo")).unwrap();
+        assert_eq!(step, ClearStep::Redo);
+        assert!(serde_json::from_value::<ClearStep>(serde_json::json!("again")).is_err());
     }
 }

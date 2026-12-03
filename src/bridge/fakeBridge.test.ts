@@ -55,6 +55,25 @@ describe("fake bridge", () => {
     expect(commands).toEqual(["clear"]);
   });
 
+  it("gives each clear an id and steps only ids it sent", async () => {
+    const bridge = createFakeBridge();
+    const commands: unknown[] = [];
+    await bridge.onOverlayCommand((command) => commands.push(command));
+    await bridge.clearAll();
+    await bridge.clearAll();
+    await bridge.stepSharedClear(2, "undo");
+    await bridge.stepSharedClear(2, "redo");
+    expect(commands).toEqual([
+      { type: "clear", id: 1 },
+      { type: "clear", id: 2 },
+      { type: "undo-clear", id: 2 },
+      { type: "redo-clear", id: 2 },
+    ]);
+    await expect(bridge.stepSharedClear(3, "undo")).rejects.toMatchObject({
+      code: "invalid_argument",
+    });
+  });
+
   it("captures without a path", async () => {
     await expect(createFakeBridge().captureScreen("file")).resolves.toEqual({
       path: null,

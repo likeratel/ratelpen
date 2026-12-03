@@ -61,18 +61,7 @@ export async function expectNoInk(page: Page): Promise<void> {
   await expect.poll(() => inkPixels(page)).toBe(0);
 }
 
-/** What this overlay last reported to the (fake) core through report_content. */
-export async function reportedContent(page: Page): Promise<boolean> {
-  return page.evaluate(() => {
-    const fake = window.__ratelpenFake;
-    if (!fake) throw new Error("Fake bridge is not active");
-    return fake.snapshot().hasContent;
-  });
-}
-
-/** Sends an overlay-command event as the tray or a global shortcut would. */
+/** Clears every overlay as the tray or a global shortcut would. */
 export async function sendClearCommand(page: Page): Promise<void> {
-  await page.evaluate(() =>
-    window.__ratelpenFake?.emitOverlayCommand({ type: "clear" }),
-  );
+  await page.evaluate(() => window.__ratelpenFake?.clearAll());
 }

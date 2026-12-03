@@ -7,6 +7,7 @@ import type {
   Session,
   SessionPatch,
   Settings,
+  SharedClearStep,
 } from "./types";
 
 export type Unlisten = () => void;
@@ -17,7 +18,10 @@ export interface Bridge {
   getBootstrap(): Promise<Bootstrap>;
   updateSession(patch: SessionPatch): Promise<Session>;
   saveSettings(settings: Settings): Promise<Settings>;
-  reportContent(hasContent: boolean): Promise<void>;
+  /** Clears every screen as one clear that undoes on every screen. */
+  clearAll(): Promise<void>;
+  /** Undoes or redoes the shared clear `id` on every screen. */
+  stepSharedClear(id: number, step: SharedClearStep): Promise<void>;
   captureScreen(destination: CaptureDestination): Promise<CaptureResult>;
   openSettings(): Promise<void>;
   quitApp(): Promise<void>;

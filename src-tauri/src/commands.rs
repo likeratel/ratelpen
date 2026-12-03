@@ -11,7 +11,7 @@ use tauri::{AppHandle, Manager, Window};
 
 use crate::{
     capture::{self, CaptureResult, Destination},
-    controller,
+    controller::{self, ClearStep},
     error::{IpcError, IpcResult, INVALID_ARGUMENT, INVALID_SESSION, INVALID_SETTINGS},
     platform, preferences,
     session::{Session, SessionPatch},
@@ -54,14 +54,19 @@ pub async fn update_session(app: AppHandle, patch: Value) -> IpcResult<Session> 
 #[tauri::command]
 pub async fn save_settings(app: AppHandle, settings: Value) -> IpcResult<Settings> {
     let settings: Settings = parse(settings, INVALID_SETTINGS, "Invalid settings")?;
-    let saved = preferences::save(&app, settings).await?;
-    controller::settings_applied(&app).await;
-    Ok(saved)
+    preferences::save(&app, settings).await
 }
 
 #[tauri::command]
-pub async fn report_content(app: AppHandle, window: Window, has_content: bool) -> IpcResult<()> {
-    controller::report_content(&app, window.label(), has_content).await
+pub async fn clear_all(app: AppHandle) -> IpcResult<()> {
+    controller::clear_all(app).await
+}
+
+#[tauri::command]
+pub async fn step_shared_clear(app: AppHandle, id: Value, step: Value) -> IpcResult<()> {
+    let id: u64 = parse(id, INVALID_ARGUMENT, "Invalid clear id")?;
+    let step: ClearStep = parse(step, INVALID_ARGUMENT, "Invalid clear step")?;
+    controller::step_shared_clear(&app, id, step).await
 }
 
 #[tauri::command]

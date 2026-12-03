@@ -43,7 +43,7 @@ export const en = {
   "toolbar.board": "Board: {board}",
   "toolbar.undo": "Undo",
   "toolbar.redo": "Redo",
-  "toolbar.clear": "Clear this screen",
+  "toolbar.clear": "Clear all screens",
   "toolbar.captureFile": "Save screenshot",
   "toolbar.captureClipboard": "Copy screenshot",
   "toolbar.settings": "Settings",
@@ -63,7 +63,7 @@ export const en = {
     "Screen recording is not allowed. Allow ratelpen under Screen Recording in System Settings, then try again.",
   "error.captureFailed": "Couldn't capture the screen.",
   "error.session": "Couldn't change the setting.",
-  "error.report": "Couldn't update the overlay state.",
+  "error.clear": "Couldn't clear or restore every screen.",
   "error.action": "That didn't work.",
   "error.bootstrap": "ratelpen couldn't start.",
 
@@ -145,7 +145,7 @@ export const en = {
   "settings.keys.paste": "Paste (on this screen)",
   "settings.keys.selectAll": "Select everything on this screen",
   "settings.keys.nudge": "Nudge the selection 1 px (Shift: 10 px)",
-  "settings.keys.clear": "Delete the selection, or clear this screen",
+  "settings.keys.clear": "Delete the selection, or clear all screens",
   "settings.keys.exit": "Leave draw mode",
   "settings.keys.constrain": "45° lines, squares and circles (while dragging)",
 

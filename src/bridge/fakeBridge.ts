@@ -30,10 +30,17 @@ type Channel<T> = Set<Listener<T>>;
 export interface FakeBridgeControls {
   emitCursor(position: CursorPosition): void;
   emitOverlayCommand(command: OverlayCommand): void;
+  /** Clears every overlay as the tray or the global shortcut would. */
+  clearAll(): void;
   setSession(patch: SessionPatch): void;
   /** Saves settings as the settings window would (validated, then broadcast). */
   setSettings(patch: Partial<Settings>): void;
-  snapshot(): { session: Session; settings: Settings; hasContent: boolean };
+  /** `commands`: every overlay command sent so far, oldest first. */
+  snapshot(): {
+    session: Session;
+    settings: Settings;
+    commands: readonly OverlayCommand[];
+  };
 }
 
 export interface FakeBridge extends Bridge {
@@ -65,18 +72,30 @@ export function createFakeBridge(
 ): FakeBridge {
   let settings: Settings = DEFAULT_SETTINGS;
   let session: Session = sessionFromSettings(settings, true);
-  let hasContent = false;
+  let lastClearId = 0;
+  let commands: readonly OverlayCommand[] = [];
   const sessionChannel: Channel<Session> = new Set();
   const settingsChannel: Channel<Settings> = new Set();
   const commandChannel: Channel<OverlayCommand> = new Set();
   const cursorChannel: Channel<CursorPosition> = new Set();
+
+  const sendCommand = (command: OverlayCommand) => {
+    commands = [...commands, command];
+    emit(commandChannel, command);
+  };
+
+  // Like the core: every overlay gets the same id for one clear.
+  const clearAll = () => {
+    lastClearId += 1;
+    sendCommand({ type: "clear", id: lastClearId });
+  };
 
   const setSession = (patch: SessionPatch): Session => {
     const wasActive = session.active;
     session = applyPatch(session, patch);
     // Like the core: leaving draw mode clears the overlays when asked to.
     if (wasActive && !session.active && settings.exitDrawings === "clear")
-      emit(commandChannel, { type: "clear" });
+      clearAll();
     emit(sessionChannel, session);
     if (!session.spotlight) emit(cursorChannel, null);
     return session;
@@ -102,14 +121,15 @@ export function createFakeBridge(
 
   const controls: FakeBridgeControls = {
     emitCursor: (position) => emit(cursorChannel, position),
-    emitOverlayCommand: (command) => emit(commandChannel, command),
+    emitOverlayCommand: sendCommand,
+    clearAll,
     setSession: (patch) => {
       setSession(patch);
     },
     setSettings: (patch) => {
       saveSettings({ ...settings, ...patch });
     },
-    snapshot: () => ({ session, settings, hasContent }),
+    snapshot: () => ({ session, settings, commands }),
   };
 
   return {
@@ -126,8 +146,14 @@ export function createFakeBridge(
       return setSession(parsed.data);
     },
     saveSettings: async (next) => saveSettings(next),
-    reportContent: async (value) => {
-      hasContent = value;
+    clearAll: async () => {
+      clearAll();
+    },
+    stepSharedClear: async (id, step) => {
+      if (!Number.isInteger(id) || id < 1 || id > lastClearId)
+        throw invalid("No clear with this id was sent.");
+      if (step !== "undo" && step !== "redo") throw invalid("Invalid step");
+      sendCommand({ type: `${step}-clear`, id });
     },
     captureScreen: async () => ({ path: null }),
     openSettings: async () => {
