@@ -1,6 +1,6 @@
 [package]
 name = "ratelpen"
-version = "0.4.0"
+version = "0.5.0"
 description = "Draw on top of your screen while presenting, sharing or recording"
 license = "MIT"
 repository = "https://github.com/likeratel/ratelpen"
