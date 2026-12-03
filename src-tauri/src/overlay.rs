@@ -216,8 +216,18 @@ pub fn show_passive(app: &AppHandle) -> IpcResult<()> {
     Ok(())
 }
 
+/// Tries every overlay, so one failure does not leave the others taking
+/// input. Returns the first error; later ones are logged.
 pub fn make_click_through(app: &AppHandle) -> IpcResult<()> {
-    overlay_windows(app).iter().try_for_each(set_click_through)
+    let mut first_error = None;
+    for window in overlay_windows(app) {
+        match set_click_through(&window) {
+            Ok(()) => {}
+            Err(error) if first_error.is_none() => first_error = Some(error),
+            Err(error) => log::error!("Another overlay is still taking input: {error}"),
+        }
+    }
+    first_error.map_or(Ok(()), Err)
 }
 
 fn set_click_through(window: &WebviewWindow) -> IpcResult<()> {

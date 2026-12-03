@@ -25,7 +25,7 @@
   inset: 0;
 }
 
-/* exitDrawings "hide": out of draw mode the drawings are kept but not shown. */
+/* Out of draw mode only exitDrawings "keep" shows the drawings; otherwise they are kept but not shown. */
 .overlay.drawings-hidden .ink-layer {
   visibility: hidden;
 }

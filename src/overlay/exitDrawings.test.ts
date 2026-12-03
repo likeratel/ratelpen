@@ -8,9 +8,12 @@ describe("drawings while draw mode is off", () => {
     expect(drawingsVisible(true, "clear")).toBe(true);
   });
 
-  it("hides them out of draw mode only with hide", () => {
+  it("shows them out of draw mode only with keep", () => {
     expect(drawingsVisible(false, "hide")).toBe(false);
     expect(drawingsVisible(false, "keep")).toBe(true);
-    expect(drawingsVisible(false, "clear")).toBe(true);
+  });
+
+  it("keeps hidden drawings out of sight when the setting becomes clear", () => {
+    expect(drawingsVisible(false, "clear")).toBe(false);
   });
 });

@@ -219,6 +219,8 @@ selection less than 1 s apart, with no other change in between, share one step.
 `settings.exitDrawings` decides what happens to the drawings when draw mode is turned off:
 
 - `clear`: the core sends `overlay-command { type: "clear", id }` to every overlay (see Clearing).
+  Drawings that are still there while draw mode is off (the setting was switched to `clear` after
+  leaving) are not shown; they come back with draw mode and are cleared the next time it is left.
 - `hide` (default): every overlay keeps its drawing and its undo history in memory. While draw mode is
   off the overlay does not show its ink, also not while the spotlight is on. Turning draw mode on shows the drawings again,
   unchanged. Fading ink keeps its timers and may expire while hidden. The `clearAll` shortcut and the
